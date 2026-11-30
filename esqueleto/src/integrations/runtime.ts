@@ -35,6 +35,7 @@ export interface RuntimeDeps {
 }
 
 const OPENING_FALLBACK_LINE = '[Template de abertura enviado pela automação do CRM]';
+export const TEAM_HANDLING_NOTE = '👤 IA não respondeu: card fora de ATENDIMENTO IA (equipe atendendo).';
 
 // ---------- arquivo público temporário ----------
 const FILE_SECRET = process.env.FILE_URL_SECRET || randomBytes(24).toString('hex');
@@ -178,6 +179,14 @@ export function createRuntime(deps: RuntimeDeps) {
     return push({ type: msg.type === 'reaction' ? 'reaction' : 'sticker', body: msg.text });
   }
 
+  /** Registra (uma vez seguida) que a IA ficou calada porque o card está com a equipe. */
+  async function noteTeamHandling(s: Session, ctx: TurnContext): Promise<void> {
+    const lastEvent = [...s.messages].reverse().find((m) => m.role === 'event');
+    const ev = lastEvent?.event;
+    if (ev && 'message' in ev && ev.message === TEAM_HANDLING_NOTE) return;
+    await ctx.pipeline.emitEvent({ kind: 'info', message: TEAM_HANDLING_NOTE });
+  }
+
   async function handleInbound(kitKey: string, msg: InboundMessage): Promise<void> {
     if (msg.fromMe || msg.isGroup || !msg.from) return;
     if (msg.id && !(await redis.set(`ff:msg:${msg.id}`, '1', 'EX', 2 * 86400, 'NX'))) return; // repetido
@@ -210,8 +219,14 @@ export function createRuntime(deps: RuntimeDeps) {
       if (s.live?.leadId) await openIaStage(clients.bx, cfg, s.live.leadId);
       const m = await appendInbound(s, kitKey, msg);
       const ctx = await liveContext(s, await deps.baseContext(s));
-      if (opened && s.state.openedByTemplate) await fireCrm(ctx, 'atendimento_iniciado');
       if (s.state.status !== 'active') { await deps.afterSend(s); return; } // equipe atendendo
+      // card fora de ATENDIMENTO IA = a equipe assumiu: a IA não responde e não marca "+IA atendendo"
+      if (!(await ctx.pipeline.isInOnboarding())) {
+        await noteTeamHandling(s, ctx);
+        await deps.afterSend(s);
+        return;
+      }
+      if (opened && s.state.openedByTemplate) await fireCrm(ctx, 'atendimento_iniciado');
       const decision = await intake(ctx, m, true);
       await deps.afterSend(s);
       if (decision === 'schedule') deps.scheduleTurn(s, Math.max(1, agent.debounce_seconds) * 1000);
