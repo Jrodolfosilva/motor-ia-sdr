@@ -142,3 +142,55 @@ describe('conduta e limites', () => {
     expect(await intake(ctx, m, true)).toBe('handed_off');
   });
 });
+
+describe('handoff ao receber documento', () => {
+  const okVision = { supports: () => true, analyze: async () => ({ tipo: 'ctps', resumo: 'CTPS saída 10/2026', legivel: true, dados: {} }) };
+  const classifying = (key: string): LlmProvider => ({
+    async chat({ system, tools }: any): Promise<LlmResult> {
+      if (system?.startsWith('Você é um extrator')) return { text: '', toolCalls: [], raw: {} };
+      if (tools?.some((t: any) => t.name === 'classificar_lead')) {
+        return { text: '', raw: {}, toolCalls: [{ name: 'classificar_lead', arguments: { classificacao: key, resumo: 'Saiu há 2 meses', certeza: 'alta' } }] };
+      }
+      return { text: 'ok', toolCalls: [], raw: {} };
+    },
+  });
+  const setup = () => {
+    const s = createSession('a', '5511999990000', { data_saida_ctps: '10/2026' });
+    s.state.formKeys = []; // dado dito na conversa (roteiro completo)
+    const ag = agent(guard({ file_fail_action: 'accept' }));
+    ag.required_documents = [doc('print_ctps')];
+    ag.classification_labels = [
+      { key: 'elegivel', label: 'Elegível', description: '', outcome: 'qualify' },
+      { key: 'empregada', label: 'Empregada', description: '', outcome: 'disqualify' },
+    ];
+    ag.handoff_message = 'Perfeito 💛 Agora {atendente} da nossa equipe segue com você.';
+    appendUser(s, { type: 'image', body: '', mediaPath: 'sim/x.png' });
+    return { s, ag };
+  };
+
+  it('classifica (rótulo que qualifica) e a mensagem não repete "nossa equipe"', async () => {
+    const { s, ag } = setup();
+    await runTurn(buildSimulatorContext(s, ag, classifying('elegivel'), okVision as any));
+    expect(s.state.handoffReason).toBe('file_received');
+    expect(s.state.classification).toBe('elegivel');
+    expect(texts(s)).toContain('Perfeito 💛 Agora nossa equipe segue com você.');
+  });
+
+  it('rótulo que desqualifica não vale: passa sem classificação', async () => {
+    const { s, ag } = setup();
+    await runTurn(buildSimulatorContext(s, ag, classifying('empregada'), okVision as any));
+    expect(s.state.handoffReason).toBe('file_received');
+    expect(s.state.classification ?? null).toBeNull();
+    expect(s.state.status).toBe('handed_off');
+  });
+});
+
+describe('{atendente} no handoff', () => {
+  it('com nome usa o nome; sem nome tira o "da nossa equipe" repetido', async () => {
+    const { fillAttendant } = await import('../src/engine/runTurn');
+    const t = 'Agora {atendente} da nossa equipe segue com você.';
+    expect(fillAttendant(t, 'Bruno')).toBe('Agora Bruno da nossa equipe segue com você.');
+    expect(fillAttendant(t, null)).toBe('Agora nossa equipe segue com você.');
+    expect(fillAttendant('Agora {atendente} segue com você.', null)).toBe('Agora nossa equipe segue com você.');
+  });
+});

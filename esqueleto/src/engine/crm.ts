@@ -43,7 +43,7 @@ export function crmActionFor(agent: Agent, event: string): CrmAction | null {
  * Dispara o marco no CRM (uma vez por conversa). Sem ação configurada = nada acontece.
  * Erro no CRM nunca derruba o atendimento: vira um evento de aviso.
  */
-export async function fireCrm(ctx: TurnContext, event: string, note = ''): Promise<void> {
+export async function fireCrm(ctx: TurnContext, event: string, note = '', title?: string): Promise<void> {
   const { agent, store, pipeline } = ctx;
   const state = await store.loadState();
   const fired = state.crmFired ?? [];
@@ -57,7 +57,7 @@ export async function fireCrm(ctx: TurnContext, event: string, note = ''): Promi
   const labelName = (id: string) => crm.labels.find((l) => l.id === id)?.name ?? id;
   const def = CRM_EVENTS.find((e) => event === e.key || event.startsWith(`${e.key}:`));
   const cls = event.startsWith('classificado:') ? agent.classification_labels.find((l) => `classificado:${l.key}` === event) : null;
-  const what = def?.label ?? (cls ? `Classificado: ${cls.label}` : event);
+  const what = title ?? def?.label ?? (cls ? `Classificado: ${cls.label}` : event);
 
   // card só anda para a frente (ordem das colunas), a menos que forward_only = false
   const order = (id: string | null | undefined) => (id ? crm.stages.findIndex((s) => s.id === id) : -1);

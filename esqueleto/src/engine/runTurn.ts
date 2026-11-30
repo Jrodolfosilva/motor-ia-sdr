@@ -177,7 +177,13 @@ export async function runTurn(ctx: TurnContext): Promise<void> {
     // arquivo que a IA não abriu/leu: sem avisar a lead, a equipe confere direto
     const unread = files.some((m) => !m.aiAnalysis || 'failed' in m.aiAnalysis);
     if (allDocs) await fireCrm(ctx, 'documentos_completos');
-    if (allDocs || unread) return handOff(ctx, 'file_received', null, filesSummary(files));
+    if (allDocs || unread) {
+      // classifica antes de passar (Elegível, Urgente, Mãe de guia…): o card ganha a classificação e as
+      // etiquetas dela. Sem classificação que qualifique, passa como "documento recebido".
+      const cls = await classifyOnFiles(ctx, known, progress());
+      const summary = [cls?.summary, filesSummary(files)].filter(Boolean).join('\n\n');
+      return handOff(ctx, 'file_received', cls?.key ?? null, summary, cls?.confidence ?? null);
+    }
   }
   const notices = mediaNotices(agent, fresh);
   // a lead só mandou mídia que não dá pra usar (nada de texto/áudio/arquivo legível junto)?
@@ -420,6 +426,30 @@ export function buildHistory(messages: StoredMessage[], acceptFiles = false): Ch
 }
 
 /** Resumo dos arquivos para a equipe (o que a IA leu em cada um, quando conseguiu). */
+/**
+ * Classificação na hora de passar pela chegada dos documentos. Só vale rótulo que qualifica:
+ * desqualificar depois de a lead mandar documento fica com a equipe. Falha da IA → sem classificação.
+ */
+async function classifyOnFiles(
+  ctx: TurnContext, known: Record<string, unknown>, progress: Parameters<typeof decide>[5],
+): Promise<{ key: string; summary: string | null; confidence: string | null } | null> {
+  const { agent, store, llm } = ctx;
+  if (!agent.classification_labels.length) return null;
+  try {
+    const history = buildHistory(await store.recentMessages(HISTORY_LIMIT), true);
+    if (!history.some((m) => m.role === 'user')) return null;
+    const q = await decide(llm, agent, history, known, ctx.now, progress);
+    const last = [...history].reverse().find((m) => m.role === 'user')?.content;
+    if (q.log) await ctx.usage.record(q.log, typeof last === 'string' ? last : null);
+    const label = agent.classification_labels.find((l) => l.key === q.decision.classification);
+    if (!label || label.outcome === 'disqualify') return null;
+    return { key: label.key, summary: q.decision.summary ?? null, confidence: q.decision.confidence ?? null };
+  } catch (e) {
+    await ctx.pipeline.emitEvent({ kind: 'info', message: `Classificação ao receber documento falhou: ${(e as Error).message.slice(0, 160)}` });
+    return null;
+  }
+}
+
 export function filesSummary(files: StoredMessage[]): string {
   const lines = files.map((m) => {
     const kind = m.type === 'image' ? 'Foto' : 'Arquivo';
@@ -504,6 +534,26 @@ const HANDOFF_NOTE: Partial<Record<HandoffReason, string>> = {
   followup_exhausted: 'Lead parou de responder.',
 };
 
+/**
+ * `{atendente}` = primeiro nome do SDR atribuído. Sem nome: "nossa equipe", e o "da nossa equipe" que
+ * vem logo depois no texto sai ("Agora {atendente} da nossa equipe segue" → "Agora nossa equipe segue").
+ */
+export function fillAttendant(text: string, first?: string | null): string {
+  if (first) return text.replaceAll('{atendente}', first);
+  return text
+    .replace(/\{atendente\}\s+(?:da|do|de)\s+(?:nossa|nosso)\s+(?:equipe|time)/gi, 'nossa equipe')
+    .replaceAll('{atendente}', 'nossa equipe');
+}
+
+/** Título do marco "passou para a equipe" no histórico, por motivo (padrão: o nome do marco). */
+const HANDOFF_TITLE: Partial<Record<HandoffReason, string>> = {
+  file_received: 'Documento recebido: passou para a equipe',
+  handoff_keyword: 'Lead pediu atendimento humano',
+  max_turns_exceeded: 'Limite de mensagens da IA',
+  media_received: 'Arquivo que a IA não leu',
+  followup_exhausted: 'Lead parou de responder',
+};
+
 const withConfidence = (note: string, c?: string | null) => (c ? `${note} (certeza da IA: ${c})` : note);
 
 export async function handOff(
@@ -517,9 +567,9 @@ export async function handOff(
 
   await pipeline.moveToHandoff(withConfidence(summary || `Onboarding IA encerrado (${reason}).`, confidence));
   const cls = classification ?? state.classification;
-  if (reason === 'classified' && cls) await fireCrm(ctx, classificationEvent(cls), summary ?? '');
+  if ((reason === 'classified' || reason === 'file_received') && cls) await fireCrm(ctx, classificationEvent(cls), summary ?? '');
   else if (reason === 'turn_failed' && opts.silent) await fireCrm(ctx, 'falha_ia', HANDOFF_NOTE[reason] ?? reason);
-  else await fireCrm(ctx, 'passou_para_equipe', HANDOFF_NOTE[reason] ?? reason);
+  else await fireCrm(ctx, 'passou_para_equipe', HANDOFF_NOTE[reason] ?? reason, HANDOFF_TITLE[reason]);
 
   const label = classification ? agent.classification_labels.find((l) => l.key === classification) : undefined;
   if (label?.chat_label_id) await pipeline.attachLabel(label.chat_label_id);
@@ -527,7 +577,7 @@ export async function handOff(
   if (agent.handoff_message && !opts.silent) {
     const contact = await store.contact();
     const first = contact.assignedToName?.trim().split(' ')[0];
-    await sendBubbles(ctx, [agent.handoff_message.replaceAll('{atendente}', first || 'nossa equipe')], null);
+    await sendBubbles(ctx, [fillAttendant(agent.handoff_message, first)], null);
     await sendLibraryMedia(ctx, agent.kit.media_library.filter((m) => m.send_on_handoff).map((m) => m.id));
   }
 

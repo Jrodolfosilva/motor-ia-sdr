@@ -216,6 +216,7 @@ ${lines}`);
       '- [NÃO TEM]: ofereça a alternativa (outro documento que serve ou onde conseguir).',
       '- [RECUSOU]: com calma e sem pressão, explique por que é necessário e pergunte de novo.',
       '- Mensagem sem sentido ou que não responde a pergunta: peça de novo com gentileza, reformulando.',
+      '- Ela avisou que está mandando AGORA ("vou te enviar um PDF", "já mando", "peraí que vou tirar o print"): não é pendência. Responda só algo curto como "Fico no aguardo 😊", sem dizer que fica pendente e sem pedir outro item.',
       '- [DEPOIS]: combine com leveza ("sem problema, me manda quando puder") e siga com os outros itens; não peça de novo enquanto houver outros itens pra resolver.',
       '- [... - ESSENCIAL, PEÇA DE NOVO]: ela mandou outra coisa, algo que não serve, sem sentido ou não quis mandar. NÃO siga para outro documento e NÃO diga "sem problema, vamos seguir". Diga com clareza e gentileza que esse documento é essencial, que sem ele não dá pra dar sequência no pedido, oriente como conseguir e peça de novo.',
       '- [DEPOIS - ESSENCIAL PENDENTE]: ela disse que manda depois ou que não tem no momento. Responda numa mensagem só: tudo bem, esse documento é essencial e fica pendente pra ela mandar assim que puder, e já peça o próximo documento. Não peça esse de novo enquanto houver outros itens.',
