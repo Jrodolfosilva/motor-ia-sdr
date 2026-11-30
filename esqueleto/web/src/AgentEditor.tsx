@@ -29,7 +29,7 @@ const SECTIONS: { id: Section; label: string; icon: LucideIcon; group?: string }
   { id: 'mensagens', icon: FlagTriangleRight, label: '6. Encerramento' },
   { id: 'followup', icon: Repeat, label: 'Follow-up (inatividade)' },
   { id: 'crm', icon: Kanban, label: 'CRM / Kanban', group: 'Integração' },
-  { id: 'integracao', icon: Cable, label: 'Fale Fácil + Bitrix' },
+  { id: 'integracao', icon: Cable, label: 'WhatsApp e CRM' },
   { id: 'publico', icon: Link2, label: 'Link público e teste', group: 'Teste' },
   { id: 'json', icon: Braces, label: 'JSON bruto', group: 'Avançado' },
 ];
@@ -338,7 +338,7 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
         {SECTIONS.map((s) => (
           <div key={s.id} className="nav-entry">
             {s.group && <div className="nav-group">{s.group}</div>}
-            <button className={section === s.id ? 'on' : ''} onClick={() => setSection(s.id)}><s.icon size={16} strokeWidth={1.9} />{s.label}</button>
+            <button className={section === s.id ? 'on' : ''} onClick={() => setSection(s.id)}><s.icon size={16} strokeWidth={1.9} />{s.id === 'integracao' ? (a.integration?.channel === 'sendgreen' ? 'Sendgreen' : 'Fale Fácil + Bitrix') : s.label}</button>
           </div>
         ))}
         {!loaded.hasApiKey && <div className="warn">TOGETHER_API_KEY não definida no backend. O simulador não vai conseguir chamar o LLM.</div>}
