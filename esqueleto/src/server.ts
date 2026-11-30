@@ -459,17 +459,21 @@ async function fireFollowup(s: Session, force = false): Promise<boolean> {
   const due = nextFollowup(agent, s.customFields, s.state, since, FOLLOWUP_MINUTE_MS);
   if (!due || (!force && due.dueAt > Date.now())) return false;
   t.running = true;
+  let teamHandling = false;
   try {
     const ctx = await contextFor(s);
-    // conversa real: equipe assumiu (card fora das etapas da IA) → sem follow-up
+    // conversa real: equipe assumiu (card fora das etapas da IA) → sem follow-up. Não recalcula no
+    // finally: o recálculo recriava o mesmo follow-up vencido e a varredura voltava nele a cada 30 s.
+    // Se o card voltar para a IA, a próxima resposta da IA agenda o follow-up de novo.
     if (s.live && !(await ctx.pipeline.isInOnboarding())) {
-      s.followupNext = null;
+      teamHandling = true;
       return true;
     }
     await runFollowup(ctx, due);
   } finally {
     t.running = false;
-    await planFollowup(s).catch(() => { s.followupNext = null; });
+    if (teamHandling) s.followupNext = null;
+    else await planFollowup(s).catch(() => { s.followupNext = null; });
     publish(s);
   }
   return true;
