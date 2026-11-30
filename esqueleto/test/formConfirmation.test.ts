@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Agent } from '../src/engine/types';
-import { buildFormConfirmation } from '../src/engine/formConfirmation';
+import { buildFormConfirmation, PAST_EXPECTED_NOTE } from '../src/engine/formConfirmation';
 import { runTurn } from '../src/engine/runTurn';
 import { buildSimulatorContext, createSession } from '../src/adapters/simulator';
 
@@ -44,5 +44,34 @@ describe('confirmação do formulário em mensagem pronta', () => {
     expect(out[1]).toContain('*Você está desempregada hoje:* Estou desempregada!');
     expect(out).toHaveLength(2);
     expect(calls).toBe(0);
+  });
+});
+
+describe('previsão do parto que já passou', () => {
+  const now = new Date(2026, 10, 30); // 30/11/2026
+
+  it('na lista, pede a data certa em vez de "confere"', () => {
+    const k = { situacao_trabalho: 'desempregada', 'Você está grávida atualmente?': 'sim!', data_parto: '12 de abril de 2026' };
+    expect(buildFormConfirmation(agent(), k, now)).toContain(`*Previsão do parto:* 12 de abril de 2026 ${PAST_EXPECTED_NOTE}`);
+    // não está grávida: a data é o nascimento, sem aviso
+    const born = { ...k, 'Você está grávida atualmente?': 'não' };
+    expect(buildFormConfirmation(agent(), born, now)).not.toContain(PAST_EXPECTED_NOTE);
+  });
+
+  it('lead corrigiu a data antes da confirmação: o extrator lê e a lista sai com o valor novo', async () => {
+    const k = { situacao_trabalho: 'desempregada', 'Você está grávida atualmente?': 'sim!', data_parto: '12 de abril de 2026' };
+    const s = createSession('a', '5511999990000', k);
+    s.messages.push({ id: '00000001', direction: 'inbound', role: 'user', type: 'text', body: '12/04/2027', createdAt: now.toISOString() } as any);
+    s.seq = 1;
+    const llm = {
+      async chat() {
+        return { text: '', toolCalls: [{ name: 'salvar_dado_lead', arguments: { campo: 'data_parto', valor: '12/04/2027', fonte: 'conversa' } }], raw: {} };
+      },
+    };
+    const ctx = { ...buildSimulatorContext(s, agent(), llm as any, { supports: () => false, analyze: async () => null }), now };
+    await runTurn(ctx);
+    const out = s.messages.filter((m) => m.role === 'assistant').map((m) => m.body);
+    expect(out.at(-1)).toContain('*Previsão do parto:* 12/04/2027');
+    expect(out.at(-1)).not.toContain(PAST_EXPECTED_NOTE);
   });
 });

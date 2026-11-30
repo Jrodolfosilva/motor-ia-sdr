@@ -12,7 +12,7 @@ import { decide } from './agents/qualifier';
 import { reply } from './agents/responder';
 import { nextFaqReplies, sendFaqReply, type FaqPick } from './faq';
 import { buildFormConfirmation } from './formConfirmation';
-import { normalizeKnownDates } from './rules/dates';
+import { fixExtractedFutureDates, normalizeKnownDates } from './rules/dates';
 import { acceptsEveryFile, mediaNotices, newInbound, repliesToUnreadable } from './guardrails';
 import { classificationEvent, fireCrm } from './crm';
 import {
@@ -110,6 +110,51 @@ export async function runTurn(ctx: TurnContext): Promise<void> {
   if (state.formKeys == null) await store.saveState({ formKeys, confirmedKeys, pending });
   const progress = () => ({ formKeys, confirmedKeys, pending });
 
+  /** Roda o extrator no histórico e grava o que ele achou (dados, origem/confirmação, pendências). */
+  const runExtraction = async (history: ChatMessage[], userMessage: string | undefined) => {
+    const ex = await extract(llm, agent, history, known, progress(), ctx.now);
+    if (ex.log) await ctx.usage.record(ex.log, userMessage ?? null);
+
+    if (Object.keys(ex.collected).length) {
+      const normalized = Object.fromEntries(
+        Object.entries(ex.collected).map(([k, v]) => [k, typeof v === 'string' ? normalizeDuration(v) : v]),
+      );
+      // previsão do parto que o extrator completou com ano passado ("20 julho" → 20/07/2026)
+      const leadText = history.filter((m) => m.role === 'user').map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n');
+      const fixed = fixExtractedFutureDates(agent, normalized, leadText, ctx.now);
+      known = normalizeKnownDates(agent, { ...known, ...fixed }, ctx.now);
+      await store.saveKnownFields(known);
+    }
+
+    // origem dos dados: formulário → precisa confirmar; dito na conversa ou lido em documento → confirmado
+    const questionKeys = new Set(agent.required_fields.map((f) => f.key));
+    const nextForm = new Set(formKeys);
+    const nextConfirmed = new Set([...confirmedKeys, ...ex.confirmed.filter((k) => nextForm.has(k))]);
+    for (const [k, src] of Object.entries(ex.sources)) {
+      if (!questionKeys.has(k)) continue;
+      if (src === 'formulario') nextForm.add(k);
+      else if (nextForm.has(k)) nextConfirmed.add(k);
+    }
+    if (nextForm.size !== formKeys.length || nextConfirmed.size !== confirmedKeys.length) {
+      formKeys = [...nextForm];
+      confirmedKeys = [...nextConfirmed];
+      await store.saveState({ formKeys, confirmedKeys });
+    }
+
+    // pendências: "depois" / "não tem" / "recusou" (mesma resposta de novo soma +1)
+    const nextPending = { ...pending };
+    for (const k of Object.keys(ex.collected)) delete nextPending[k];
+    for (const [k, p] of Object.entries(ex.pending)) {
+      const prev = nextPending[k];
+      nextPending[k] = { status: p.status, detail: p.detail ?? prev?.detail ?? null, count: (prev?.count ?? 0) + 1 };
+    }
+    if (JSON.stringify(nextPending) !== JSON.stringify(pending)) {
+      pending = nextPending;
+      await store.saveState({ pending });
+    }
+    return ex;
+  };
+
   // 4. ler imagens/PDF pendentes ANTES da recepção: se o lead abriu a conversa mandando um
   //    arquivo e a recepção "espera o lead", o arquivo já fica lido para o próximo turno
   const mediaOk = await analyzePendingMedia(ctx);
@@ -149,9 +194,20 @@ export async function runTurn(ctx: TurnContext): Promise<void> {
       await sendReception(ctx, scenario, contact.phone);
       if (scenario.after === 'wait' && mediaOk) return; // IA só fala quando o lead responder
     }
-    // lead de formulário: confirmação dos dados em mensagem pronta (lista) e espera a resposta dela
-    const confirmation = !isCold && formKeys.length ? buildFormConfirmation(agent, known) : null;
-    if (confirmation && mediaOk && !notices.length) {
+    // lead de formulário: confirmação dos dados em mensagem pronta (lista) e espera a resposta dela.
+    // Se ela já escreveu algo (ex: corrigiu a data "12/04/2027"), o extrator lê antes: a lista sai com o valor novo.
+    const willConfirm = !isCold && formKeys.length > 0 && mediaOk && !notices.length && !!agent.form_confirmation?.enabled;
+    if (willConfirm && fresh.some((m) => m.type === 'text' || !!m.transcript)) {
+      const h = buildHistory(await store.recentMessages(HISTORY_LIMIT), acceptFiles);
+      const last = [...h].reverse().find((m) => m.role === 'user')?.content;
+      try {
+        await runExtraction(h, typeof last === 'string' ? last : undefined);
+      } catch (e) {
+        await pipeline.emitEvent({ kind: 'info', message: `Extrator antes da confirmação falhou: ${(e as Error).message.slice(0, 160)}` });
+      }
+    }
+    const confirmation = willConfirm ? buildFormConfirmation(agent, known, ctx.now) : null;
+    if (confirmation) {
       await sendBubbles(ctx, [confirmation], null);
       await store.saveState({ openingCompleted: true });
       return;
@@ -184,43 +240,7 @@ export async function runTurn(ctx: TurnContext): Promise<void> {
   let faqToSend: { index: number; pick: FaqPick } | null = null;
   let inlineExplanation: ReceptionMessage[] | null = null;
   try {
-    const ex = await extract(llm, agent, history, known, progress(), ctx.now);
-    if (ex.log) await ctx.usage.record(ex.log, userMessage ?? null);
-
-    if (Object.keys(ex.collected).length) {
-      const normalized = Object.fromEntries(
-        Object.entries(ex.collected).map(([k, v]) => [k, typeof v === 'string' ? normalizeDuration(v) : v]),
-      );
-      known = normalizeKnownDates(agent, { ...known, ...normalized }, ctx.now);
-      await store.saveKnownFields(known);
-    }
-
-    // origem dos dados: formulário → precisa confirmar; dito na conversa ou lido em documento → confirmado
-    const questionKeys = new Set(agent.required_fields.map((f) => f.key));
-    const nextForm = new Set(formKeys);
-    const nextConfirmed = new Set([...confirmedKeys, ...ex.confirmed.filter((k) => nextForm.has(k))]);
-    for (const [k, src] of Object.entries(ex.sources)) {
-      if (!questionKeys.has(k)) continue;
-      if (src === 'formulario') nextForm.add(k);
-      else if (nextForm.has(k)) nextConfirmed.add(k);
-    }
-    if (nextForm.size !== formKeys.length || nextConfirmed.size !== confirmedKeys.length) {
-      formKeys = [...nextForm];
-      confirmedKeys = [...nextConfirmed];
-      await store.saveState({ formKeys, confirmedKeys });
-    }
-
-    // pendências: "depois" / "não tem" / "recusou" (mesma resposta de novo soma +1)
-    const nextPending = { ...pending };
-    for (const k of Object.keys(ex.collected)) delete nextPending[k];
-    for (const [k, p] of Object.entries(ex.pending)) {
-      const prev = nextPending[k];
-      nextPending[k] = { status: p.status, detail: p.detail ?? prev?.detail ?? null, count: (prev?.count ?? 0) + 1 };
-    }
-    if (JSON.stringify(nextPending) !== JSON.stringify(pending)) {
-      pending = nextPending;
-      await store.saveState({ pending });
-    }
+    const ex = await runExtraction(history, userMessage);
 
     // marcos do roteiro → CRM (cada um uma vez por conversa)
     const done = new RequiredFieldsStatus(agent.required_fields, known, agent.required_documents, progress());

@@ -31,7 +31,7 @@ export function inferYear(value: string, kind: DateKind, now: Date = new Date())
   const src = value.normalize('NFC');
   const t = stripAccents(src.toLowerCase());
   // parto que já aconteceu ("nasceu dia 10 de outubro") é data passada
-  const effective: DateKind = kind === 'future' && /\bnasceu\b/.test(t) && !/\bn(a|ã)o nasceu\b/.test(t) ? 'past' : kind;
+  const effective: DateKind = kind === 'future' && bornText(t) ? 'past' : kind;
 
   let m: RegExpExecArray | null;
   let day: number | null = null;
@@ -60,6 +60,57 @@ export function inferYear(value: string, kind: DateKind, now: Date = new Date())
   if (day != null && d.getDate() !== day) return value; // 31/02 etc.
   const norm = day != null ? `${pad(day)}/${pad(month)}/${year}` : `${pad(month)}/${year}`;
   return src.slice(0, at.index) + norm + src.slice(at.index + at.length);
+}
+
+const BORN_RE = /\bnasceu\b/;
+const NOT_BORN_RE = /\bn(a|ã)o nasceu\b/;
+const bornText = (t: string) => BORN_RE.test(t) && !NOT_BORN_RE.test(t);
+
+/**
+ * Data futura (previsão do parto) que já passou: o bebê não "nasceu" no texto e a data é anterior a hoje.
+ * Ex: formulário com "12 de abril de 2026" para quem está grávida.
+ */
+export function isPastExpectedDate(value: string, now: Date = new Date()): boolean {
+  const t = stripAccents(value.toLowerCase());
+  if (bornText(t)) return false;
+  const d = parseDate(value);
+  if (!d) return false;
+  return d < new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+/**
+ * Corrige o ano de uma previsão de parto que o extrator completou errado: a lead disse "20 julho" e veio
+ * "20/07/2026" (passado). Se a lead nunca escreveu esse ano, o ano vira a próxima ocorrência da data.
+ * Ano que a lead escreveu ("20/07/2026") é respeitado (a confirmação/validação trata depois).
+ */
+export function fixFutureYear(value: string, leadText: string, now: Date = new Date()): string {
+  if (bornText(stripAccents(value.toLowerCase()))) return value;
+  const m = /\b(\d{1,2}[/.\-])?(\d{1,2})[/.\-](\d{4})\b/.exec(value);
+  if (!m) return value;
+  const year = +m[3];
+  const day = m[1] ? parseInt(m[1], 10) : 1;
+  const month = +m[2];
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const limit = today.getTime() - 60 * DAY_MS;
+  if (new Date(year, month - 1, day).getTime() >= limit) return value;
+  if (new RegExp(`\\b${year}\\b`).test(leadText)) return value; // ela escreveu esse ano
+  let y = year;
+  while (new Date(y, month - 1, day).getTime() < limit) y++;
+  return value.slice(0, m.index) + m[0].replace(/\d{4}$/, String(y)) + value.slice(m.index + m[0].length);
+}
+
+/** Aplica `fixFutureYear` nos campos de data futura (previsão do parto) que o extrator acabou de salvar. */
+export function fixExtractedFutureDates(
+  agent: Agent, collected: Record<string, unknown>, leadText: string, now?: Date,
+): Record<string, unknown> {
+  let out = collected;
+  for (const f of agent.required_fields) {
+    const v = collected[f.key];
+    if (typeof v !== 'string' || dateKindFor(f) !== 'future') continue;
+    const next = fixFutureYear(v, leadText, now);
+    if (next !== v) out = { ...out, [f.key]: next };
+  }
+  return out;
 }
 
 /** Aplica `inferYear` nos campos de data do roteiro. Devolve o mesmo objeto se nada mudou. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dateKindFor, inferYear } from '../src/engine/rules/dates';
+import { dateKindFor, fixFutureYear, inferYear, isPastExpectedDate } from '../src/engine/rules/dates';
 import { leadValue } from '../src/integrations/bitrix';
 
 const now = new Date(2026, 10, 26); // 26/11/2026
@@ -46,5 +46,25 @@ describe('valor do Bitrix', () => {
     expect(leadValue({ X: '0' }, 'X', { code: 'X', label: '', type: 'integer' })).toBe('0');
     expect(leadValue({ X: '1' }, 'X', { code: 'X', label: '', type: 'boolean' })).toBe('sim');
     expect(leadValue({ X: '0' }, 'X', { code: 'X', label: '', type: 'boolean' })).toBe('');
+  });
+});
+
+describe('previsão do parto com ano errado do extrator', () => {
+  const now30 = new Date(2026, 10, 30);
+  it('"20 julho" salvo como 20/07/2026 vira 20/07/2027 se a lead não escreveu 2026', () => {
+    expect(fixFutureYear('20/07/2026', '20 julho', now30)).toBe('20/07/2027');
+    expect(fixFutureYear('ainda não nasceu, previsão 20/07/2026', 'ela: 20 julho', now30)).toBe('ainda não nasceu, previsão 20/07/2027');
+    expect(fixFutureYear('07/2026', 'julho', now30)).toBe('07/2027');
+  });
+  it('fica igual: ano escrito pela lead, bebê nasceu, data recente ou futura', () => {
+    expect(fixFutureYear('20/07/2026', '20/07/2026', now30)).toBe('20/07/2026');
+    expect(fixFutureYear('nasceu 20/07/2026', '20 julho', now30)).toBe('nasceu 20/07/2026');
+    expect(fixFutureYear('15/11/2026', '15 de novembro', now30)).toBe('15/11/2026');
+    expect(fixFutureYear('20/07/2027', '20 julho', now30)).toBe('20/07/2027');
+  });
+  it('previsão no passado', () => {
+    expect(isPastExpectedDate('12 de abril de 2026', now30)).toBe(true);
+    expect(isPastExpectedDate('12/04/2027', now30)).toBe(false);
+    expect(isPastExpectedDate('nasceu 12/04/2026', now30)).toBe(false);
   });
 });
