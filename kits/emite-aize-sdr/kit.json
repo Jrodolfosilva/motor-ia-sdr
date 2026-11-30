@@ -520,12 +520,22 @@
       "lead_kinds": null
     },
     "integration": {
-      "enabled": false,
+      "enabled": true,
       "channel": "sendgreen",
       "crm": "sendgreen",
       "opening_mode": "external",
-      "stage_map": {},
-      "active_stages": [],
+      "stage_map": {
+        "novo_lead": "1",
+        "ia_atendendo": "2",
+        "em_atendimento": "3",
+        "link_enviado": "4",
+        "sem_perfil": "7",
+        "sem_interesse": "7"
+      },
+      "active_stages": [
+        "1",
+        "2"
+      ],
       "field_map": [],
       "handoff": {
         "transfer_type": "user",
@@ -534,8 +544,10 @@
       },
       "mirror_to_timeline": false,
       "test_phones": [],
-      "sendgreen_account_id": 9,
-      "label_map": {}
+      "sendgreen_account_id": 11,
+      "label_map": {
+        "ia_atendendo": "1"
+      }
     },
     "system_prompt_file": "system-prompt.md"
   }
