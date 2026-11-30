@@ -284,19 +284,19 @@
         "followup": [
           {
             "step": 1,
-            "delay_minutes": 15,
+            "delay_minutes": 30,
             "message": "Oi, {nome}! Ficou alguma dúvida? Me conta: hoje você está desempregada? 😊",
             "is_active": true
           },
           {
             "step": 2,
-            "delay_minutes": 180,
+            "delay_minutes": 90,
             "message": "Passando aqui de novo 💛 Pra ver se você tem direito ao salário-maternidade, só preciso saber se hoje você está desempregada.",
             "is_active": true
           },
           {
             "step": 3,
-            "delay_minutes": 1440,
+            "delay_minutes": 60,
             "message": "Oi! Se ainda tiver interesse no salário-maternidade, é só me responder aqui que eu continuo a sua análise 🙏🏼",
             "is_active": true
           }
@@ -313,19 +313,19 @@
         "followup": [
           {
             "step": 1,
-            "delay_minutes": 15,
+            "delay_minutes": 30,
             "message": "{nome}, conseguiu lembrar quando saiu do último emprego? Não precisa ser o dia exato, o mês e o ano já ajudam 😊",
             "is_active": true
           },
           {
             "step": 2,
-            "delay_minutes": 180,
+            "delay_minutes": 90,
             "message": "Uma dica: no app Carteira de Trabalho Digital, em Contratos, aparece a data de saída certinha. Se preferir, me manda um print de lá 💛",
             "is_active": true
           },
           {
             "step": 3,
-            "delay_minutes": 1440,
+            "delay_minutes": 60,
             "message": "Oi, {nome}! Essa data é importante porque o direito tem prazo 🙏🏼 Me responde aqui quando puder que eu sigo com a sua análise.",
             "is_active": true
           }
@@ -342,19 +342,19 @@
         "followup": [
           {
             "step": 1,
-            "delay_minutes": 15,
+            "delay_minutes": 30,
             "message": "{nome}, me conta: o bebê já nasceu ou ainda está na barriga? 🥰",
             "is_active": true
           },
           {
             "step": 2,
-            "delay_minutes": 180,
+            "delay_minutes": 90,
             "message": "Passando aqui 💛 Só falta a data do parto (ou a previsão) pra eu adiantar sua análise. O mês já serve!",
             "is_active": true
           },
           {
             "step": 3,
-            "delay_minutes": 1440,
+            "delay_minutes": 60,
             "message": "Oi, {nome}! Não quero que você perca o prazo do seu benefício 🙏🏼 Me responde aqui quando puder.",
             "is_active": true
           }
@@ -408,19 +408,19 @@
         "followup": [
           {
             "step": 1,
-            "delay_minutes": 15,
+            "delay_minutes": 30,
             "message": "{nome}, conseguiu tirar o print da sua carteira de trabalho? Pode ser a tela de Contratos do app 😊",
             "is_active": true
           },
           {
             "step": 2,
-            "delay_minutes": 180,
+            "delay_minutes": 90,
             "message": "Se tiver dificuldade com o app, uma foto da carteira física também serve 💛",
             "is_active": true
           },
           {
             "step": 3,
-            "delay_minutes": 1440,
+            "delay_minutes": 60,
             "message": "Oi, {nome}! Ainda dá tempo de seguir com o seu pedido 🙏🏼 Me manda o print da carteira quando puder.",
             "is_active": true
           }
@@ -450,19 +450,19 @@
         "followup": [
           {
             "step": 1,
-            "delay_minutes": 15,
+            "delay_minutes": 30,
             "message": "{nome}, conseguiu separar o ultrassom ou o cartão da gestante? Pode ser foto mesmo 😊",
             "is_active": true
           },
           {
             "step": 2,
-            "delay_minutes": 180,
+            "delay_minutes": 90,
             "message": "Se não tiver o ultrassom à mão, o cartão da gestante ou até o teste de farmácia servem 💛",
             "is_active": true
           },
           {
             "step": 3,
-            "delay_minutes": 1440,
+            "delay_minutes": 60,
             "message": "Oi, {nome}! Falta só esse comprovante pra sua análise ficar completa 🙏🏼 Me manda quando puder.",
             "is_active": true
           }
@@ -812,19 +812,19 @@
     "followup_steps": [
       {
         "step": 1,
-        "delay_minutes": 15,
+        "delay_minutes": 30,
         "message": "Oi, ainda por aí? 💛 Fico no aguardo pra gente continuar, é rapidinho.",
         "is_active": true
       },
       {
         "step": 2,
-        "delay_minutes": 180,
+        "delay_minutes": 90,
         "message": "Passando pra lembrar que falta pouquinho pra adiantar a análise do seu salário-maternidade 😊 Quando puder, me responde aqui.",
         "is_active": true
       },
       {
         "step": 3,
-        "delay_minutes": 1440,
+        "delay_minutes": 60,
         "message": "Oi! Não quero que você perca o prazo do seu benefício 🙏🏼 Se ainda tiver interesse, é só me chamar aqui que eu sigo com você.",
         "is_active": true
       }
@@ -853,19 +853,19 @@
     "followup_confirmation": [
       {
         "step": 1,
-        "delay_minutes": 15,
+        "delay_minutes": 30,
         "message": "Oi, {nome}! Conseguiu ver os dados que te mandei? É só me confirmar pra gente seguir com a sua análise 💛",
         "is_active": true
       },
       {
         "step": 2,
-        "delay_minutes": 180,
+        "delay_minutes": 90,
         "message": "{nome}, passando pra lembrar 😊 Falta só você confirmar seus dados pra eu adiantar a análise do seu salário-maternidade.",
         "is_active": true
       },
       {
         "step": 3,
-        "delay_minutes": 1440,
+        "delay_minutes": 60,
         "message": "Oi, {nome}! Não quero que você perca o prazo do seu benefício 🙏🏼 Me responde aqui quando puder que eu sigo com você.",
         "is_active": true
       }
