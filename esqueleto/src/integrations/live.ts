@@ -16,6 +16,10 @@ export interface LiveInfo {
   /** https://<portal>.bitrix24.com.br (link do lead no painel). */
   portal: string | null;
   startedAt: string;
+  /** Canal da conversa (ausente = Fale Fácil + Bitrix). */
+  channel?: 'falefacil' | 'sendgreen';
+  /** Sendgreen: provedor do número ('meta' = API oficial, janela de 24h; 'evolution'). */
+  provider?: string | null;
 }
 
 export const liveSessionId = (kitKey: string, phone: string) => `live_${kitKey}_${phone}`;

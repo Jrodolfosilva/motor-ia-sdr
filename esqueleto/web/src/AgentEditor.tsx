@@ -507,6 +507,7 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
               templates={a.templates ?? []}
               openingId={a.opening_template_id}
               stages={a.crm?.stages ?? []}
+              labels={a.crm?.labels ?? []}
               fields={a.required_fields}
               onChange={(patch) => setAgent(patch)}
             />

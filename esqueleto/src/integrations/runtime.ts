@@ -1,5 +1,6 @@
 // Rotas e orquestração da integração (canal + CRM) por agente.
 //   POST /hooks/falefacil/:hook        ← webhook do Fale Fácil (aba Desenvolvedor da conexão)
+//   POST /hooks/sendgreen/:hook        ← eventos assinados do Sendgreen (Configurações > Motor IA)
 //   GET|POST /hooks/bitrix/:hook/lead  ← robô "Webhook" do Bitrix (?id={{ID}}) ou webhook de saída ONCRMLEADADD
 //   GET  /pub/f/:exp/:sig/*key         ← arquivo público temporário (mídia que o Fale Fácil baixa para enviar)
 //   /api/agents/:key/integration/...   ← painel (admin): segredos, teste, catálogo do Bitrix, conversas
@@ -20,6 +21,8 @@ import { bitrix, BitrixError, normalizeWebhookUrl, type Bitrix } from './bitrix'
 import { faleFacil, normalizeWebhook } from './falefacil';
 import { buildLiveContext, kitStageFor, leadKnownFields, liveSessionId, type LiveClients } from './live';
 import { canonicalPhone, samePhone } from './phone';
+import { normalizeApiUrl, sendgreen, sendgreenInbound, validSignature, type Sendgreen, type SendgreenContact, type SendgreenEvent } from './sendgreen';
+import { buildSendgreenContext, sendgreenKnownFields } from './sendgreenLive';
 import { getSecrets, kitKeyByHookToken, maskedSecrets, regenerateHookToken, setSecrets } from './secrets';
 import { integrationOf, type InboundMessage, type IntegrationConfig } from './types';
 
@@ -77,6 +80,13 @@ export function createRuntime(deps: RuntimeDeps) {
     return { ff: faleFacil(sec.falefacil_api_key), bx: bitrix(sec.bitrix_webhook_url) };
   }
 
+  async function sendgreenFor(kitKey: string, cfg: IntegrationConfig): Promise<Sendgreen> {
+    const sec = await getSecrets(kitKey);
+    if (!sec.sendgreen_api_url || !sec.sendgreen_api_key) throw new Error('URL da API e chave do Sendgreen não salvas.');
+    if (!cfg.sendgreen_account_id) throw new Error('ID da conta WhatsApp do Sendgreen não informado.');
+    return sendgreen(sec.sendgreen_api_url, sec.sendgreen_api_key, cfg.sendgreen_account_id);
+  }
+
   const publicUrlFor = (kitKey: string) => (path: string) => {
     const key = objectKeyFor(path, kitKey);
     if (!key) throw new Error(`Arquivo inválido: ${path}`);
@@ -91,6 +101,9 @@ export function createRuntime(deps: RuntimeDeps) {
     const { raw, agent } = await deps.agentFor(kitKey);
     const cfg = integrationOf(raw);
     if (!cfg) throw new Error('Agente sem integração configurada.');
+    if (s.live?.channel === 'sendgreen') {
+      return buildSendgreenContext(s, agent, base, cfg, await sendgreenFor(kitKey, cfg), { publicUrl: publicUrlFor(kitKey) });
+    }
     return buildLiveContext(s, agent, base, cfg, await clientsFor(kitKey), { publicUrl: publicUrlFor(kitKey) });
   }
 
@@ -114,6 +127,23 @@ export function createRuntime(deps: RuntimeDeps) {
     s.id = liveSessionId(kitKey, phone);
     s.live = { kitKey, leadId: String(lead.ID), portal: bx.portal, startedAt: new Date().toISOString() };
     const stage = kitStageFor(cfg, lead.STATUS_ID);
+    s.state.crmStage = stage;
+    s.crm.stageId = stage;
+    await deps.sessions.delete(s.id).catch(() => {});
+    await deps.sessions.add(s);
+    return s;
+  }
+
+  /** Nova conversa a partir do contato do Sendgreen (nome e campos personalizados viram dados conhecidos). */
+  async function newSendgreenSession(kitKey: string, cfg: IntegrationConfig, contact: SendgreenContact | null, phone: string, provider: string | null): Promise<Session> {
+    const s = createSession(kitKey, phone, sendgreenKnownFields(contact, cfg));
+    deleteSession(s.id);
+    s.id = liveSessionId(kitKey, phone);
+    s.live = {
+      kitKey, leadId: contact?.id != null ? String(contact.id) : null, portal: null, startedAt: new Date().toISOString(),
+      channel: 'sendgreen', provider,
+    };
+    const stage = contact?.kanban_stage ? kitStageFor(cfg, String(contact.kanban_stage.id)) : null;
     s.state.crmStage = stage;
     s.crm.stageId = stage;
     await deps.sessions.delete(s.id).catch(() => {});
@@ -188,36 +218,48 @@ export function createRuntime(deps: RuntimeDeps) {
     await ctx.pipeline.emitEvent({ kind: 'info', message: TEAM_HANDLING_NOTE });
   }
 
-  async function handleInbound(kitKey: string, msg: InboundMessage): Promise<void> {
+  /**
+   * Mensagem da lead. `sg` = veio do Sendgreen (contato e provedor do número); sem ele, Fale Fácil + Bitrix.
+   * Cada webhook só vale para o agente configurado com o seu canal.
+   */
+  async function handleInbound(kitKey: string, msg: InboundMessage, sg?: { contact: SendgreenContact | null; provider: string | null }): Promise<void> {
     if (msg.fromMe || msg.isGroup || !msg.from) return;
     if (msg.id && !(await redis.set(`ff:msg:${msg.id}`, '1', 'EX', 2 * 86400, 'NX'))) return; // repetido
     const { raw, agent } = await deps.agentFor(kitKey);
     const cfg = integrationOf(raw);
     if (!cfg?.enabled) return;
+    if ((cfg.channel === 'sendgreen') !== !!sg) return; // webhook de outro canal
     const phone = canonicalPhone(msg.from);
     if (!phone || !allowedPhone(cfg, phone)) return;
 
     await withLock(`${kitKey}:${phone}`, async () => {
-      const clients = await clientsFor(kitKey);
       let s = await deps.sessions.get(liveSessionId(kitKey, phone));
       let opened = false;
-      if (!s) {
-        const lead = await findLead(clients.bx, phone);
-        if (!lead) {
-          console.warn(`[integração ${kitKey}] ${phone}: lead não encontrado no Bitrix, mensagem ignorada`);
-          return;
+      if (sg) {
+        if (!s) {
+          s = await newSendgreenSession(kitKey, cfg, sg.contact, phone, sg.provider);
+          opened = true;
         }
-        s = await newLiveSession(kitKey, cfg, clients.bx, lead, phone);
-        opened = true;
-        // automação do CRM já mandou o template: entra no histórico (a IA sabe o que foi dito)
-        if (cfg.opening_mode === 'external' && (await clients.bx.sentByAutomation(lead.ID).catch(() => false))) {
-          const tpl = openingTemplate(agent);
-          const base = await deps.baseContext(s);
-          await base.channel.sendText(tpl ? templateHistoryText(tpl, s.customFields) : OPENING_FALLBACK_LINE);
-          await base.store.saveState({ openedByTemplate: true });
+      } else {
+        const clients = await clientsFor(kitKey);
+        if (!s) {
+          const lead = await findLead(clients.bx, phone);
+          if (!lead) {
+            console.warn(`[integração ${kitKey}] ${phone}: lead não encontrado no Bitrix, mensagem ignorada`);
+            return;
+          }
+          s = await newLiveSession(kitKey, cfg, clients.bx, lead, phone);
+          opened = true;
+          // automação do CRM já mandou o template: entra no histórico (a IA sabe o que foi dito)
+          if (cfg.opening_mode === 'external' && (await clients.bx.sentByAutomation(lead.ID).catch(() => false))) {
+            const tpl = openingTemplate(agent);
+            const base = await deps.baseContext(s);
+            await base.channel.sendText(tpl ? templateHistoryText(tpl, s.customFields) : OPENING_FALLBACK_LINE);
+            await base.store.saveState({ openedByTemplate: true });
+          }
         }
+        if (s.live?.leadId) await openIaStage(clients.bx, cfg, s.live.leadId);
       }
-      if (s.live?.leadId) await openIaStage(clients.bx, cfg, s.live.leadId);
       const m = await appendInbound(s, kitKey, msg);
       const ctx = await liveContext(s, await deps.baseContext(s));
       if (s.state.status !== 'active') { await deps.afterSend(s); return; } // equipe atendendo
@@ -282,6 +324,42 @@ export function createRuntime(deps: RuntimeDeps) {
     handleInbound(kitKey, msg).catch((e) => console.error(`[integração ${kitKey}] mensagem de ${msg.from}`, e));
   });
 
+  /** Alguém da equipe respondeu pelo Sendgreen (inbox ou celular): a IA sai da conversa. */
+  async function handleHumanReply(kitKey: string, ev: SendgreenEvent): Promise<void> {
+    const phone = canonicalPhone(ev.contact?.phone ?? '');
+    if (!phone) return;
+    await withLock(`${kitKey}:${phone}`, async () => {
+      const s = await deps.sessions.get(liveSessionId(kitKey, phone));
+      if (!s || s.state.status !== 'active') return;
+      const base = await deps.baseContext(s);
+      await base.store.saveState({ status: 'handed_off', handoffReason: 'human_takeover' });
+      const who = ev.message?.sender_name ? `${ev.message.sender_name} respondeu` : 'a equipe respondeu pelo celular';
+      await base.pipeline.emitEvent({ kind: 'info', message: `⏸️ IA pausada: ${who} no WhatsApp.` });
+      await deps.afterSend(s);
+    });
+  }
+
+  router.post('/hooks/sendgreen/:hook', async (req, res) => {
+    const kitKey = await kitKeyByHookToken(String(req.params.hook));
+    if (!kitKey) return res.sendStatus(404);
+    const sec = await getSecrets(kitKey);
+    const raw: Buffer | undefined = (req as any).rawBody;
+    if (!sec.sendgreen_signing_secret || !raw || !validSignature(raw, req.get('x-hub-signature-256'), sec.sendgreen_signing_secret)) {
+      return res.status(401).json({ error: 'assinatura inválida' });
+    }
+    rememberBase(req);
+    const ev = req.body as SendgreenEvent;
+    res.json({ ok: true, kit: kitKey }); // responde já; processa em seguida
+    if (ev.event === 'message.sent_by_human') {
+      handleHumanReply(kitKey, ev).catch((e) => console.error(`[sendgreen ${kitKey}] resposta humana`, e));
+      return;
+    }
+    const msg = sendgreenInbound(ev);
+    if (!msg) return;
+    handleInbound(kitKey, msg, { contact: ev.contact, provider: ev.account?.provider ?? null })
+      .catch((e) => console.error(`[sendgreen ${kitKey}] mensagem de ${msg.from}`, e));
+  });
+
   router.all('/hooks/bitrix/:hook/lead', express.urlencoded({ extended: true }), async (req, res) => {
     const kitKey = await kitKeyByHookToken(String(req.params.hook));
     if (!kitKey) return res.sendStatus(404);
@@ -318,6 +396,7 @@ export function createRuntime(deps: RuntimeDeps) {
       urls: {
         falefacil_webhook: `${origin}/hooks/falefacil/${sec.hook_token}`,
         bitrix_lead_webhook: `${origin}/hooks/bitrix/${sec.hook_token}/lead?id={{ID}}`,
+        sendgreen_webhook: `${origin}/hooks/sendgreen/${sec.hook_token}`,
       },
       public_base: PUBLIC_BASE || null,
     };
@@ -331,11 +410,13 @@ export function createRuntime(deps: RuntimeDeps) {
   router.put('/api/agents/:key/integration/secrets', wrap(async (req, res) => {
     const key = String(req.params.key);
     const b = req.body ?? {};
-    if (b.bitrix_webhook_url) {
-      try { b.bitrix_webhook_url = normalizeWebhookUrl(String(b.bitrix_webhook_url)); } catch (e) { return res.status(400).json({ error: (e as Error).message }); }
-    }
+    try {
+      if (b.bitrix_webhook_url) b.bitrix_webhook_url = normalizeWebhookUrl(String(b.bitrix_webhook_url));
+      if (b.sendgreen_api_url) b.sendgreen_api_url = normalizeApiUrl(String(b.sendgreen_api_url));
+    } catch (e) { return res.status(400).json({ error: (e as Error).message }); }
     await setSecrets(key, {
       falefacil_api_key: b.falefacil_api_key, falefacil_webhook_token: b.falefacil_webhook_token, bitrix_webhook_url: b.bitrix_webhook_url,
+      sendgreen_api_url: b.sendgreen_api_url, sendgreen_api_key: b.sendgreen_api_key, sendgreen_signing_secret: b.sendgreen_signing_secret,
     });
     res.json(await info(key, req));
   }));
@@ -348,8 +429,21 @@ export function createRuntime(deps: RuntimeDeps) {
 
   /** Testa as duas pontas: conexão do Fale Fácil e acesso ao Bitrix. */
   router.post('/api/agents/:key/integration/test', wrap(async (req, res) => {
-    const sec = await getSecrets(String(req.params.key));
+    const kitKey = String(req.params.key);
+    const sec = await getSecrets(kitKey);
     const out: Record<string, { ok: boolean; detail: string }> = {};
+    const cfg = integrationOf((await deps.agentFor(kitKey)).raw);
+    if (cfg?.channel === 'sendgreen') {
+      try {
+        const c = await (await sendgreenFor(kitKey, cfg)).catalog();
+        const acc = c.accounts.find((a) => a.id === cfg.sendgreen_account_id);
+        out.sendgreen = acc
+          ? { ok: true, detail: `${acc.display_name ?? ''} ${acc.phone_number ?? ''} · ${acc.provider ?? ''} · ${c.stages.length} etapas · ${c.labels.length} etiquetas` }
+          : { ok: false, detail: `Conta ${cfg.sendgreen_account_id} não encontrada no Sendgreen` };
+      } catch (e) { out.sendgreen = { ok: false, detail: (e as Error).message }; }
+      out.assinatura = sec.sendgreen_signing_secret ? { ok: true, detail: 'segredo salvo' } : { ok: false, detail: 'segredo de assinatura não salvo' };
+      return res.json(out);
+    }
     if (sec.falefacil_api_key) {
       try {
         const st: any = await faleFacil(sec.falefacil_api_key).status();
@@ -363,6 +457,19 @@ export function createRuntime(deps: RuntimeDeps) {
       } catch (e) { out.bitrix = { ok: false, detail: (e as Error).message }; }
     } else out.bitrix = { ok: false, detail: 'Webhook não salvo' };
     res.json(out);
+  }));
+
+  /** Etapas, etiquetas, usuários e contas do Sendgreen para os seletores do painel. */
+  router.get('/api/agents/:key/integration/sendgreen-catalog', wrap(async (req, res) => {
+    const kitKey = String(req.params.key);
+    const cfg = integrationOf((await deps.agentFor(kitKey)).raw);
+    const sec = await getSecrets(kitKey);
+    if (!sec.sendgreen_api_url || !sec.sendgreen_api_key) return res.status(400).json({ error: 'Salve a URL da API e a chave do Sendgreen primeiro.' });
+    try {
+      res.json(await sendgreen(sec.sendgreen_api_url, sec.sendgreen_api_key, cfg?.sendgreen_account_id ?? 0).catalog());
+    } catch (e) {
+      res.status(502).json({ error: (e as Error).message });
+    }
   }));
 
   /** Etapas, usuários, campos e filas do Bitrix para os seletores do painel. */

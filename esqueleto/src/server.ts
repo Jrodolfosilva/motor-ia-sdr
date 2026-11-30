@@ -89,7 +89,8 @@ const forget = (key: string) => loaded.delete(key);
 
 const app = express();
 app.set('trust proxy', true); // IP real atrás de proxy (Render/Railway/Nginx) para os limites
-app.use(express.json());
+// rawBody: o webhook do Sendgreen confere a assinatura HMAC sobre o corpo exato que chegou
+app.use(express.json({ verify: (req, _res, buf) => { (req as any).rawBody = buf; } }));
 app.use('/api/auth', authRouter);
 // painel: configuração dos agentes e custos só com login (admin)
 app.use(['/api/agents', '/api/cost'], requireAdmin);

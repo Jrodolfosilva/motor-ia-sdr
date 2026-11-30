@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 import { Copy, RefreshCw, Trash2 } from 'lucide-react';
 import {
   api, defaultIntegration, type BitrixCatalog, type CrmStage, type FieldMapping, type IntegrationConfig, type IntegrationInfo,
-  type RequiredField, type WhatsAppTemplate,
+  type CrmLabel, type RequiredField, type WhatsAppTemplate,
 } from './api';
 import { AiHealthCard, LiveReport } from './LiveReport';
+import SendgreenIntegration from './SendgreenIntegration';
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const varCount = (body: string) => Math.max(0, ...[...(body ?? '').matchAll(/\{\{\s*(\d+)\s*\}\}/g)].map((m) => Number(m[1])));
@@ -66,12 +67,13 @@ function ParamPicker({ value, fields, onChange }: { value: string; fields: Requi
   );
 }
 
-export default function IntegrationEditor({ agentKey, value, templates, openingId, stages, fields, onChange }: {
+export default function IntegrationEditor({ agentKey, value, templates, openingId, stages, labels = [], fields, onChange }: {
   agentKey: string;
   value: IntegrationConfig | null | undefined;
   templates: WhatsAppTemplate[];
   openingId: string | null | undefined;
   stages: CrmStage[];
+  labels?: CrmLabel[];
   fields: RequiredField[];
   onChange: (patch: { integration?: IntegrationConfig; templates?: WhatsAppTemplate[]; opening_template_id?: string | null }) => void;
 }) {
@@ -119,10 +121,22 @@ export default function IntegrationEditor({ agentKey, value, templates, openingI
 
   return (
     <>
-      <h2>Fale Fácil + Bitrix (atendimento real)</h2>
+      <h2>Integração (atendimento real)</h2>
+      <label className="f">
+        <span>Canal</span>
+        <select value={cfg.channel} onChange={(e) => {
+          const channel = e.target.value as IntegrationConfig['channel'];
+          set({ channel, crm: channel === 'sendgreen' ? 'sendgreen' : 'bitrix' });
+        }}>
+          <option value="falefacil">Fale Fácil + Bitrix (WhatsApp oficial no Fale Fácil, lead no Bitrix)</option>
+          <option value="sendgreen">Sendgreen (WhatsApp oficial ou Evolution, inbox e kanban no Sendgreen)</option>
+        </select>
+        <small>Salve o agente para valer. Cada canal tem a sua URL de webhook e as suas chaves.</small>
+      </label>
       <p className="muted">
-        A IA atende no WhatsApp oficial pelo Fale Fácil e move o card no kanban de leads do Bitrix. A mensagem da lead chega pelo
-        webhook do Fale Fácil; o motor acha o lead pelo telefone, roda o mesmo fluxo do simulador e responde pelo Fale Fácil.
+        {cfg.channel === 'sendgreen'
+          ? 'O Sendgreen manda cada mensagem do cliente para o motor (evento assinado); a IA responde pelo mesmo número e move o card no kanban do Sendgreen. Se alguém da equipe responder (inbox ou celular), a IA sai da conversa.'
+          : 'A IA atende no WhatsApp oficial pelo Fale Fácil e move o card no kanban de leads do Bitrix. A mensagem da lead chega pelo webhook do Fale Fácil; o motor acha o lead pelo telefone, roda o mesmo fluxo do simulador e responde pelo Fale Fácil.'}
       </p>
       {err && <div className="alert warning">{err}</div>}
 
@@ -139,6 +153,9 @@ export default function IntegrationEditor({ agentKey, value, templates, openingI
         </label>
       </div>
 
+      {cfg.channel === 'sendgreen' ? (
+        <SendgreenIntegration agentKey={agentKey} cfg={cfg} set={set} info={info} setInfo={setInfo} stages={stages} labels={labels} fields={fields} />
+      ) : (<>
       <h3>1. Chaves e endereços</h3>
       <p className="muted">Ficam só no servidor (não vão para o kit.json nem são copiadas ao duplicar o agente).</p>
       <SecretInput label="API key do Fale Fácil" state={info?.secrets.falefacil_api_key} placeholder="chave da conexão" onSave={saveSecret('falefacil_api_key')}
@@ -343,6 +360,7 @@ export default function IntegrationEditor({ agentKey, value, templates, openingI
         <input type="checkbox" checked={cfg.mirror_to_timeline} onChange={(e) => set({ mirror_to_timeline: e.target.checked })} />
         Copiar as mensagens da IA na timeline do lead (a API oficial não mostra no chat do Bitrix o que a IA envia).
       </label>
+      </>)}
 
       <LiveReport agentKey={agentKey} />
     </>

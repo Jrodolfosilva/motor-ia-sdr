@@ -17,10 +17,17 @@ const SecretsSchema = new Schema<SecretsDoc>(
     falefacil_api_key: { type: String, default: null },
     falefacil_webhook_token: { type: String, default: null },
     bitrix_webhook_url: { type: String, default: null },
+    sendgreen_api_url: { type: String, default: null },
+    sendgreen_api_key: { type: String, default: null },
+    sendgreen_signing_secret: { type: String, default: null },
   },
   { timestamps: true, versionKey: false },
 );
 const SecretsModel = model<SecretsDoc>('IntegrationSecrets', SecretsSchema, 'integration_secrets');
+
+export const SECRET_KEYS = [
+  'falefacil_api_key', 'falefacil_webhook_token', 'bitrix_webhook_url', 'sendgreen_api_url', 'sendgreen_api_key', 'sendgreen_signing_secret',
+] as const;
 
 const newToken = () => randomBytes(12).toString('base64url');
 const cache = new Map<string, SecretsDoc>();
@@ -41,7 +48,7 @@ export async function getSecrets(kitKey: string): Promise<SecretsDoc> {
 export async function setSecrets(kitKey: string, patch: IntegrationSecrets): Promise<void> {
   await getSecrets(kitKey);
   const $set: Record<string, string | null> = {};
-  for (const k of ['falefacil_api_key', 'falefacil_webhook_token', 'bitrix_webhook_url'] as const) {
+  for (const k of SECRET_KEYS) {
     if (patch[k] !== undefined) $set[k] = patch[k]?.trim() || null;
   }
   await SecretsModel.updateOne({ _id: kitKey }, { $set });
@@ -77,5 +84,9 @@ export function maskedSecrets(d: SecretsDoc) {
     bitrix_webhook_url: d.bitrix_webhook_url
       ? { saved: true, hint: d.bitrix_webhook_url.replace(/(\/rest\/\d+\/).+$/, '$1…') }
       : { saved: false, hint: null },
+    // URL da API do Sendgreen não é segredo: mostra inteira
+    sendgreen_api_url: d.sendgreen_api_url ? { saved: true, hint: d.sendgreen_api_url } : { saved: false, hint: null },
+    sendgreen_api_key: mask(d.sendgreen_api_key),
+    sendgreen_signing_secret: mask(d.sendgreen_signing_secret),
   };
 }

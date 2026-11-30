@@ -223,8 +223,9 @@ export interface WhatsAppTemplate {
 export interface FieldMapping { crm_field: string; key: string; write_back?: boolean }
 export interface IntegrationConfig {
   enabled: boolean;
-  channel: 'falefacil';
-  crm: 'bitrix';
+  /** falefacil = Fale Fácil + Bitrix; sendgreen = WhatsApp, inbox e kanban no Sendgreen. */
+  channel: 'falefacil' | 'sendgreen';
+  crm: 'bitrix' | 'sendgreen';
   opening_mode: 'engine' | 'external';
   stage_map: Record<string, string>;
   active_stages: string[];
@@ -232,16 +233,30 @@ export interface IntegrationConfig {
   handoff: { transfer_type: 'user' | 'queue'; transfer_id: string | null; assign_user_id: string | null };
   mirror_to_timeline: boolean;
   test_phones: string[];
+  sendgreen_account_id: number | null;
+  /** Etiqueta do kit → etiqueta do chat no Sendgreen. */
+  label_map: Record<string, string>;
 }
 export const defaultIntegration = (): IntegrationConfig => ({
   enabled: false, channel: 'falefacil', crm: 'bitrix', opening_mode: 'external', stage_map: {}, active_stages: [], field_map: [],
   handoff: { transfer_type: 'user', transfer_id: null, assign_user_id: null }, mirror_to_timeline: true, test_phones: [],
+  sendgreen_account_id: null, label_map: {},
 });
 export interface SecretState { saved: boolean; hint: string | null }
 export interface IntegrationInfo {
-  secrets: { falefacil_api_key: SecretState; falefacil_webhook_token: SecretState; bitrix_webhook_url: SecretState };
-  urls: { falefacil_webhook: string; bitrix_lead_webhook: string };
+  secrets: {
+    falefacil_api_key: SecretState; falefacil_webhook_token: SecretState; bitrix_webhook_url: SecretState;
+    sendgreen_api_url: SecretState; sendgreen_api_key: SecretState; sendgreen_signing_secret: SecretState;
+  };
+  urls: { falefacil_webhook: string; bitrix_lead_webhook: string; sendgreen_webhook: string };
   public_base: string | null;
+}
+export type SecretKey = 'falefacil_api_key' | 'falefacil_webhook_token' | 'bitrix_webhook_url' | 'sendgreen_api_url' | 'sendgreen_api_key' | 'sendgreen_signing_secret';
+export interface SendgreenCatalog {
+  stages: { id: number; name: string; role: string | null; position: number }[];
+  labels: { id: number; name: string; color: string | null }[];
+  users: { id: number; name: string }[];
+  accounts: { id: number; provider: string | null; phone_number: string | null; display_name: string | null }[];
 }
 export interface BitrixCatalog {
   portal: string;
@@ -479,10 +494,11 @@ export const api = {
   setPublicLink: (key: string, body: { enabled?: boolean; regenerate?: boolean }) =>
     req<PublicLink>(`/api/agents/${encodeURIComponent(key)}/public-link`, body, 'PUT'),
   integration: (key: string) => req<IntegrationInfo>(`/api/agents/${encodeURIComponent(key)}/integration`),
-  saveSecrets: (key: string, body: Partial<Record<'falefacil_api_key' | 'falefacil_webhook_token' | 'bitrix_webhook_url', string>>) =>
+  saveSecrets: (key: string, body: Partial<Record<SecretKey, string>>) =>
     req<IntegrationInfo>(`/api/agents/${encodeURIComponent(key)}/integration/secrets`, body, 'PUT'),
   regenerateHooks: (key: string) => req<IntegrationInfo>(`/api/agents/${encodeURIComponent(key)}/integration/regenerate`, {}),
-  testIntegration: (key: string) => req<Record<'falefacil' | 'bitrix', { ok: boolean; detail: string }>>(`/api/agents/${encodeURIComponent(key)}/integration/test`, {}),
+  sendgreenCatalog: (key: string) => req<SendgreenCatalog>(`/api/agents/${encodeURIComponent(key)}/integration/sendgreen-catalog`),
+  testIntegration: (key: string) => req<Record<string, { ok: boolean; detail: string }>>(`/api/agents/${encodeURIComponent(key)}/integration/test`, {}),
   bitrixCatalog: (key: string) => req<BitrixCatalog>(`/api/agents/${encodeURIComponent(key)}/integration/catalog`),
   accountTemplates: (key: string) => req<{ templates: any[] }>(`/api/agents/${encodeURIComponent(key)}/integration/templates`),
   liveConversations: (key: string) => req<{ conversations: LiveConversation[] }>(`/api/agents/${encodeURIComponent(key)}/integration/conversations`),

@@ -2,8 +2,9 @@
 // para dar para combinar depois com outros (ex: Fale Fácil + outro CRM). A configuração sem segredo
 // fica no kit (agent.integration); chaves e tokens ficam na coleção `integration_secrets`.
 
-export type ChannelProvider = 'falefacil';
-export type CrmProvider = 'bitrix';
+/** falefacil = WhatsApp pelo Fale Fácil + lead no Bitrix. sendgreen = WhatsApp, inbox e kanban no Sendgreen. */
+export type ChannelProvider = 'falefacil' | 'sendgreen';
+export type CrmProvider = 'bitrix' | 'sendgreen';
 
 /** Campo do lead no CRM ↔ dado do atendimento. */
 export interface FieldMapping {
@@ -42,6 +43,10 @@ export interface IntegrationConfig {
   mirror_to_timeline: boolean;
   /** Só atende estes telefones (teste). Vazio = todos. */
   test_phones: string[];
+  /** Sendgreen: id da conta WhatsApp (tela Motor IA do Sendgreen). */
+  sendgreen_account_id: number | null;
+  /** Sendgreen: etiqueta do kit (agent.crm.labels[].id) → etiqueta do chat no Sendgreen (id). */
+  label_map: Record<string, string>;
 }
 
 export const defaultIntegration = (): IntegrationConfig => ({
@@ -55,13 +60,15 @@ export const defaultIntegration = (): IntegrationConfig => ({
   handoff: { transfer_type: 'user', transfer_id: null, assign_user_id: null },
   mirror_to_timeline: true,
   test_phones: [],
+  sendgreen_account_id: null,
+  label_map: {},
 });
 
 export function integrationOf(raw: Record<string, any> | null | undefined): IntegrationConfig | null {
   const i = raw?.agent?.integration;
   if (!i) return null;
   const d = defaultIntegration();
-  return { ...d, ...i, handoff: { ...d.handoff, ...(i.handoff ?? {}) }, field_map: i.field_map ?? [], stage_map: i.stage_map ?? {}, active_stages: i.active_stages ?? [], test_phones: i.test_phones ?? [] };
+  return { ...d, ...i, handoff: { ...d.handoff, ...(i.handoff ?? {}) }, field_map: i.field_map ?? [], stage_map: i.stage_map ?? {}, active_stages: i.active_stages ?? [], test_phones: i.test_phones ?? [], label_map: i.label_map ?? {} };
 }
 
 /** Segredos por agente (nunca vão para o kit.json nem voltam inteiros para o painel). */
@@ -71,6 +78,10 @@ export interface IntegrationSecrets {
   falefacil_webhook_token?: string | null;
   /** Webhook de entrada do Bitrix (https://<portal>.bitrix24.com.br/rest/<user>/<código>/). */
   bitrix_webhook_url?: string | null;
+  /** Sendgreen: URL da API (…/api/v1), chave da API e segredo de assinatura dos eventos (tela Motor IA). */
+  sendgreen_api_url?: string | null;
+  sendgreen_api_key?: string | null;
+  sendgreen_signing_secret?: string | null;
 }
 
 /** Mensagem recebida, já normalizada (Meta Cloud API ou WAPI). */
