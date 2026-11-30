@@ -35,6 +35,7 @@ export interface RuntimeDeps {
 }
 
 const OPENING_FALLBACK_LINE = '[Template de abertura enviado pela automação do CRM]';
+const reportResetKey = (kitKey: string) => `report:reset:${kitKey}`;
 export const TEAM_HANDLING_NOTE = '👤 IA não respondeu: card fora de ATENDIMENTO IA (equipe atendendo).';
 
 // ---------- arquivo público temporário ----------
@@ -417,7 +418,11 @@ export function createRuntime(deps: RuntimeDeps) {
     const kitKey = String(req.params.key);
     await deps.agentFor(kitKey);
     const days = Math.min(LIVE_LOG_TTL_DAYS, Math.max(1, Number(req.query.days) || 1));
-    const since = startOfDayBR(days - 1);
+    // "Zerar a partir de agora" no painel: o relatório conta só depois do clique (nada é apagado)
+    const resetRaw = await redis.get(reportResetKey(kitKey));
+    const resetAt = resetRaw ? new Date(Number(resetRaw)) : null;
+    const dayStart = startOfDayBR(days - 1);
+    const since = resetAt && resetAt > dayStart ? resetAt : dayStart;
     const logs = await LiveLogModel.find({ kitKey, startedAt: { $gte: since } }, { messages: 0 }).sort({ startedAt: -1 }).lean();
     const summary = (l: (typeof logs)[number]) => ({
       id: l._id, leadId: l.leadId, leadUrl: l.leadUrl, phone: l.phone, name: l.name, startedAt: l.startedAt, lastAt: l.lastAt,
@@ -459,7 +464,7 @@ export function createRuntime(deps: RuntimeDeps) {
       };
     });
     res.json({
-      days, since, bitrixError,
+      days, since, bitrixError, resetAt: since === resetAt ? resetAt : null,
       totals: {
         leads: rows.length,
         replied: rows.filter((r) => r.conversations.some((c) => c.inbound > 0)).length,
@@ -468,6 +473,19 @@ export function createRuntime(deps: RuntimeDeps) {
       },
       leads: rows,
     });
+  }));
+
+  /** Zera o relatório do dia a partir de agora (POST) ou desfaz (DELETE). Não apaga log nem conversa. */
+  router.post('/api/agents/:key/integration/report/reset', wrap(async (req, res) => {
+    const kitKey = String(req.params.key);
+    await deps.agentFor(kitKey);
+    const now = Date.now();
+    await redis.set(reportResetKey(kitKey), String(now), 'EX', 8 * 86400); // vale até sair da janela de 7 dias
+    res.json({ resetAt: new Date(now) });
+  }));
+  router.delete('/api/agents/:key/integration/report/reset', wrap(async (req, res) => {
+    await redis.del(reportResetKey(String(req.params.key)));
+    res.json({ ok: true });
   }));
 
   /**

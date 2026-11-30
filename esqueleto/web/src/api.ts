@@ -291,6 +291,8 @@ export interface CostReport {
 
 export interface LiveReport {
   days: number; since: string; bitrixError: string | null;
+  /** Relatório zerado no painel: conta só a partir daqui. */
+  resetAt?: string | null;
   totals: { leads: number; replied: number; aiActed: number; conversations: number };
   leads: { leadId: string; leadUrl: string | null; name: string; phone: string | null; createdAt: string; bitrixStage: string; conversations: LiveLogSummary[] }[];
 }
@@ -488,6 +490,8 @@ export const api = {
     req<{ ok: true }>(`/api/agents/${encodeURIComponent(key)}/integration/conversations/${encodeURIComponent(id)}`, undefined, 'DELETE'),
   health: (key: string) => req<AiHealth>(`/api/agents/${encodeURIComponent(key)}/health`),
   liveReport: (key: string, days = 1) => req<LiveReport>(`/api/agents/${encodeURIComponent(key)}/integration/report?days=${days}`),
+  resetLiveReport: (key: string) => req<{ resetAt: string }>(`/api/agents/${encodeURIComponent(key)}/integration/report/reset`, {}, 'POST'),
+  undoResetLiveReport: (key: string) => req<{ ok: true }>(`/api/agents/${encodeURIComponent(key)}/integration/report/reset`, undefined, 'DELETE'),
   costReport: (key: string, from: string, to: string) =>
     req<CostReport>(`/api/agents/${encodeURIComponent(key)}/integration/cost-report?from=${from}&to=${to}`),
   liveLog: (key: string, id: string) => req<LiveLog>(`/api/agents/${encodeURIComponent(key)}/integration/logs/${encodeURIComponent(id)}`),

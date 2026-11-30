@@ -62,6 +62,16 @@ export function LiveReport({ agentKey }: { agentKey: string }) {
 
   const leads = (rep?.leads ?? []).filter((l) => !onlyAi || l.conversations.some((c) => c.aiReplies > 0));
 
+  const reset = () => {
+    if (!confirm('Zerar o relatório a partir de agora? Leads e conversas anteriores somem desta lista, mas nada é apagado (dá para desfazer).')) return;
+    setBusy(true);
+    api.resetLiveReport(agentKey).then(() => load()).catch((e) => { setErr(e.message); setBusy(false); });
+  };
+  const undoReset = () => {
+    setBusy(true);
+    api.undoResetLiveReport(agentKey).then(() => load()).catch((e) => { setErr(e.message); setBusy(false); });
+  };
+
   return (
     <>
       <h3>6. Relatório do dia</h3>
@@ -72,7 +82,14 @@ export function LiveReport({ agentKey }: { agentKey: string }) {
         </select>
         <button type="button" className="btn small" disabled={busy} onClick={() => load()}><RefreshCw size={13} /> Atualizar</button>
         <label className="f-check"><input type="checkbox" checked={onlyAi} onChange={(e) => setOnlyAi(e.target.checked)} /> Só onde a IA atuou</label>
+        <button type="button" className="btn small" disabled={busy} onClick={reset}>Zerar a partir de agora</button>
       </div>
+      {rep?.resetAt && (
+        <p className="muted">
+          Zerado: contando só desde {fmt(rep.resetAt)}. Nada foi apagado.{' '}
+          <button type="button" className="btn small" disabled={busy} onClick={undoReset}>Desfazer</button>
+        </p>
+      )}
       {err && <p className="error">{err}</p>}
       {rep?.bitrixError && <p className="error">Bitrix: {rep.bitrixError} (mostrando só o log)</p>}
       {rep && (
