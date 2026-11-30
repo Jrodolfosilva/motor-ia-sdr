@@ -79,6 +79,12 @@ export async function runTurn(ctx: TurnContext): Promise<void> {
 
   if (!(await pipeline.isInOnboarding())) return;
 
+  // 1b. nada novo para responder: a lead escreveu durante o turno anterior e aquele turno já leu a
+  //     mensagem dela (respondeu tudo junto). Sem isso o turno extra apagava a última fala da IA do
+  //     histórico e respondia de novo ("Oi! Tudo bem?… você está desempregada hoje?" duas vezes).
+  //     Abertura ativa (lead ainda não escreveu nada) segue normal.
+  if ((await store.lastInboundId()) && !newInbound(await store.recentMessages(HISTORY_LIMIT)).length) return;
+
   // 2. estado da conversa
   let state = await store.loadState();
   if (!state.isNew && state.status !== 'active') {

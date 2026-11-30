@@ -395,3 +395,21 @@ describe('abertura por template (WhatsApp oficial)', () => {
     expect(s.crm.stageId).toBe('atd');
   });
 });
+
+describe('turno sem mensagem nova', () => {
+  it('lead escreveu durante o turno anterior e ele já respondeu: o turno extra não responde de novo', async () => {
+    const s = createSession('a', '5511999990000');
+    let calls = 0;
+    const llm: LlmProvider = { async chat() { calls++; return { text: 'Você está desempregada hoje?', toolCalls: [], raw: {} }; } };
+    const ctx = buildSimulatorContext(s, agent({ reception: { append_state_presence: false, volume: { after: 'continue', messages: [] }, form: { after: 'continue', messages: [] } } } as any), llm, noVision);
+    appendUser(s, { type: 'text', body: 'Olá! Posso ter mais informações?' });
+    appendUser(s, { type: 'text', body: 'Iniciar atendimento' });
+    await runTurn(ctx);
+    const before = texts(s).length;
+    const callsBefore = calls;
+    expect(before).toBeGreaterThan(0);
+    await runTurn(ctx); // loop "again" do server
+    expect(texts(s)).toHaveLength(before);
+    expect(calls).toBe(callsBefore);
+  });
+});
