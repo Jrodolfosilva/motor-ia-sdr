@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, Bot, Calculator, Layers, LogOut, MessageCircle, Menu, X } from 'lucide-react';
+import { BarChart3, Bot, Calculator, Layers, LogOut, MessageCircle, Menu, Moon, Sun, X } from 'lucide-react';
+import { useTheme } from './theme';
 import Simulator from './Simulator';
 import Login from './Login';
 import { api, setKitKey, type AgentSummary, type AuthUser } from './api';
@@ -53,6 +54,7 @@ const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) 
 function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
   const [tab, setTab] = useState<Tab>(fromHash);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [theme, toggleTheme] = useTheme();
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [agentKey, setAgentKeyState] = useState('');
 
@@ -104,6 +106,9 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
           ))}
         </nav>
         <div className="topbar-right">
+          <button className="icon-btn" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Tema claro' : 'Tema escuro'} title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}>
+            {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
           <div className="user-chip">
             <span className="user-avatar">{initials(user.name)}</span>
             <span className="user-meta">
