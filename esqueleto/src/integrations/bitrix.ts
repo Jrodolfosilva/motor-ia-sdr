@@ -35,6 +35,12 @@ export interface Bitrix {
    * Conta operador digitando no Bitrix e envio pelo Fale Fácil Helper ("*Fulano:*"). A IA envia pela API e não aparece no chat.
    */
   humanInChat(leadId: string | number, since: Date): Promise<string | null>;
+  /**
+   * Escreve no chat do Canal Aberto do lead (sessão ativa mais recente). O Bitrix entrega ao cliente pelo
+   * conector (Fale Fácil) e a mensagem fica no "Abrir conversa", como envio manual. Sai como o usuário dono do
+   * webhook. false = o lead não tem chat ativo (quem chama envia por outro caminho).
+   */
+  sendToChat(leadId: string | number, text: string): Promise<boolean>;
   /** Leads criados a partir de `since` (mais novos primeiro, até `max`). */
   recentLeads(since: Date, max?: number): Promise<Record<string, any>[]>;
 }
@@ -49,11 +55,26 @@ export function normalizeWebhookUrl(url: string): string {
 }
 
 const FIELD_CACHE_MS = 10 * 60 * 1000;
+const CHAT_CACHE_MS = 5 * 60 * 1000;
 
 export function bitrix(webhookUrl: string, fetchImpl: typeof fetch = fetch): Bitrix {
   const base = normalizeWebhookUrl(webhookUrl);
   const portal = new URL(base).origin;
   let fieldsCache: { at: number; list: BitrixField[] } | null = null;
+  const chatCache = new Map<string, { at: number; chatId: number }>();
+
+  /** Chat do Canal Aberto com sessão ativa do lead (o mais recente). */
+  async function activeChat(leadId: string | number): Promise<number | null> {
+    const key = String(leadId);
+    const c = chatCache.get(key);
+    if (c && Date.now() - c.at < CHAT_CACHE_MS) return c.chatId;
+    const r: any = await call('imopenlines.crm.chat.get', { CRM_ENTITY_TYPE: 'LEAD', CRM_ENTITY: Number(leadId), ACTIVE_ONLY: 'Y' });
+    const ids = (r.result ?? []).map((x: any) => Number(x.CHAT_ID)).filter((n: number) => n > 0);
+    if (!ids.length) { chatCache.delete(key); return null; }
+    const chatId = Math.max(...ids);
+    chatCache.set(key, { at: Date.now(), chatId });
+    return chatId;
+  }
 
   async function call<T = any>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     const r = await fetchImpl(`${base}${method}.json`, {
@@ -147,6 +168,20 @@ export function bitrix(webhookUrl: string, fetchImpl: typeof fetch = fetch): Bit
         if (name) return name;
       }
       return null;
+    },
+    async sendToChat(leadId, text) {
+      const chatId = await activeChat(leadId);
+      if (!chatId) return false;
+      const send = () => call('im.message.add', { DIALOG_ID: `chat${chatId}`, MESSAGE: text.slice(0, 20000) });
+      try {
+        await send();
+      } catch (e) {
+        // usuário do webhook fora do chat: entra na conversa (sem interceptar o operador) e tenta de novo
+        if (!/access|acesso|permission/i.test((e as Error).message)) throw e;
+        await call('imopenlines.session.join', { CHAT_ID: chatId });
+        await send();
+      }
+      return true;
     },
     async recentLeads(since, max = 500) {
       return all('crm.lead.list', {

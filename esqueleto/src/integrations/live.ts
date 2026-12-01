@@ -89,9 +89,19 @@ export function buildLiveContext(
 
   const channel: ChannelPort = {
     async sendText(text) {
-      await ff.sendText(to, text);
+      // 'bitrix': escreve no chat do Canal Aberto (fica no "Abrir conversa"); sem chat ativo ou erro, vai pela API
+      let inChat = false;
+      if (cfg.send_via === 'bitrix' && leadId) {
+        try {
+          inChat = await bx.sendToChat(leadId, text);
+          if (!inChat) await base.pipeline.emitEvent({ kind: 'info', message: '⚠️ Lead sem chat ativo no Bitrix: mensagem enviada pela API do Fale Fácil.' });
+        } catch (e) {
+          await base.pipeline.emitEvent({ kind: 'info', message: `⚠️ Bitrix (enviar no chat): ${(e as Error).message.slice(0, 200)}. Enviada pela API do Fale Fácil.` });
+        }
+      }
+      if (!inChat) await ff.sendText(to, text);
       await base.channel.sendText(text);
-      say(text);
+      if (!inChat) say(text);
     },
     async sendMedia(item) {
       const kind = item.video_note ? 'video' : FF_TYPE[item.type];
@@ -121,6 +131,8 @@ export function buildLiveContext(
 
   /** Equipe já falou com o lead no chat do Bitrix: a IA sai da conversa (não disputa com o SDR). */
   const humanTookOver = async (lead: Record<string, any>): Promise<boolean> => {
+    // IA escreve no chat do Bitrix como usuário do webhook: não dá para separar IA de humano. Trava só pela etapa.
+    if (cfg.send_via === 'bitrix') return false;
     let who: string | null = null;
     try {
       who = await bx.humanInChat(leadId!, new Date(Date.parse(lead.DATE_CREATE) || 0));

@@ -232,6 +232,7 @@ export interface IntegrationConfig {
   field_map: FieldMapping[];
   handoff: { transfer_type: 'user' | 'queue'; transfer_id: string | null; assign_user_id: string | null };
   mirror_to_timeline: boolean;
+  send_via: 'falefacil' | 'bitrix';
   test_phones: string[];
   sendgreen_account_id: number | null;
   /** Etiqueta do kit → etiqueta do chat no Sendgreen. */
@@ -239,7 +240,7 @@ export interface IntegrationConfig {
 }
 export const defaultIntegration = (): IntegrationConfig => ({
   enabled: false, channel: 'falefacil', crm: 'bitrix', opening_mode: 'external', stage_map: {}, active_stages: [], field_map: [],
-  handoff: { transfer_type: 'user', transfer_id: null, assign_user_id: null }, mirror_to_timeline: true, test_phones: [],
+  handoff: { transfer_type: 'user', transfer_id: null, assign_user_id: null }, mirror_to_timeline: false, send_via: 'falefacil', test_phones: [],
   sendgreen_account_id: null, label_map: {},
 });
 export interface SecretState { saved: boolean; hint: string | null }

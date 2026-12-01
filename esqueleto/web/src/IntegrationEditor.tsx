@@ -356,6 +356,19 @@ export default function IntegrationEditor({ agentKey, value, templates, openingI
       </div>}
       <button type="button" className="btn add small" onClick={() => set({ field_map: [...cfg.field_map, { crm_field: '', key: fields[0]?.key ?? 'nome' }] })}>+ Campo</button>
 
+      <label className="f">
+        <span>Enviar as mensagens da IA por</span>
+        <select value={cfg.send_via ?? 'falefacil'} onChange={(e) => set({ send_via: e.target.value as IntegrationConfig['send_via'] })}>
+          <option value="falefacil">API do Fale Fácil (não aparece no chat do Bitrix)</option>
+          <option value="bitrix">Chat do Bitrix (fica salvo no "Abrir conversa", como envio manual)</option>
+        </select>
+        <small>
+          {cfg.send_via === 'bitrix'
+            ? 'A IA escreve no chat do Canal Aberto do lead como o usuário do webhook. Template e mídia continuam pela API do Fale Fácil. A IA NÃO para quando alguém da equipe escreve: para assumir, mova o card para fora das etapas da IA. Sem chat ativo, envia pela API.'
+            : 'A IA para sozinha quando alguém da equipe escreve no chat do lead.'}
+        </small>
+      </label>
+
       <label className="f f-check">
         <input type="checkbox" checked={cfg.mirror_to_timeline} onChange={(e) => set({ mirror_to_timeline: e.target.checked })} />
         Copiar as mensagens da IA na timeline do lead (a API oficial não mostra no chat do Bitrix o que a IA envia).

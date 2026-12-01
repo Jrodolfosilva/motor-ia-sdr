@@ -41,6 +41,13 @@ export interface IntegrationConfig {
   };
   /** Copiar as mensagens da IA na timeline do lead (a API oficial não replica no chat do Bitrix). */
   mirror_to_timeline: boolean;
+  /**
+   * Por onde sai o TEXTO da IA (canal Fale Fácil). 'falefacil' = API do Fale Fácil (não aparece no chat do
+   * Bitrix). 'bitrix' = mensagem no chat do Canal Aberto do lead (o Bitrix entrega pelo conector e fica salva
+   * no "Abrir conversa"); sem chat aberto, cai na API do Fale Fácil. Template e mídia seguem pela API.
+   * Em 'bitrix' a trava "humano escreveu no chat" sai: a IA para só pela etapa do card.
+   */
+  send_via: 'falefacil' | 'bitrix';
   /** Só atende estes telefones (teste). Vazio = todos. */
   test_phones: string[];
   /** Sendgreen: id da conta WhatsApp (tela Motor IA do Sendgreen). */
@@ -59,6 +66,7 @@ export const defaultIntegration = (): IntegrationConfig => ({
   field_map: [],
   handoff: { transfer_type: 'user', transfer_id: null, assign_user_id: null },
   mirror_to_timeline: false,
+  send_via: 'falefacil',
   test_phones: [],
   sendgreen_account_id: null,
   label_map: {},
