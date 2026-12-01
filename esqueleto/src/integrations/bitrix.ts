@@ -63,13 +63,34 @@ export function bitrix(webhookUrl: string, fetchImpl: typeof fetch = fetch): Bit
   let fieldsCache: { at: number; list: BitrixField[] } | null = null;
   const chatCache = new Map<string, { at: number; chatId: number }>();
 
-  /** Chat do Canal Aberto com sessão ativa do lead (o mais recente). */
+  async function chatsOf(type: 'LEAD' | 'CONTACT', id: string | number): Promise<number[]> {
+    const r: any = await call('imopenlines.crm.chat.get', { CRM_ENTITY_TYPE: type, CRM_ENTITY: Number(id), ACTIVE_ONLY: 'Y' });
+    return (r.result ?? []).map((x: any) => Number(x.CHAT_ID)).filter((n: number) => n > 0);
+  }
+
+  /**
+   * Chat do Canal Aberto com sessão ativa do lead (o mais recente). Se o lead não tem chat, procura no contato
+   * dele e nos outros leads/contatos com o mesmo telefone: o Bitrix às vezes liga a conversa a um lead duplicado
+   * (o criado pelo Canal Aberto) e não ao do formulário.
+   */
   async function activeChat(leadId: string | number): Promise<number | null> {
     const key = String(leadId);
     const c = chatCache.get(key);
     if (c && Date.now() - c.at < CHAT_CACHE_MS) return c.chatId;
-    const r: any = await call('imopenlines.crm.chat.get', { CRM_ENTITY_TYPE: 'LEAD', CRM_ENTITY: Number(leadId), ACTIVE_ONLY: 'Y' });
-    const ids = (r.result ?? []).map((x: any) => Number(x.CHAT_ID)).filter((n: number) => n > 0);
+    let ids = await chatsOf('LEAD', leadId);
+    if (!ids.length) {
+      const lead: any = (await call('crm.lead.get', { id: leadId }).catch(() => null))?.result ?? {};
+      const phones = (lead.PHONE ?? []).flatMap((p: any) => phoneVariants(String(p.VALUE ?? '')));
+      const others = { LEAD: new Set<string>(), CONTACT: new Set<string>() };
+      if (Number(lead.CONTACT_ID) > 0) others.CONTACT.add(String(lead.CONTACT_ID));
+      if (phones.length) {
+        for (const type of ['LEAD', 'CONTACT'] as const) {
+          const d: any = await call('crm.duplicate.findbycomm', { entity_type: type, type: 'PHONE', values: [...new Set(phones)] }).catch(() => null);
+          for (const id of d?.result?.[type] ?? []) if (String(id) !== key) others[type].add(String(id));
+        }
+      }
+      for (const type of ['LEAD', 'CONTACT'] as const) for (const id of others[type]) ids.push(...await chatsOf(type, id));
+    }
     if (!ids.length) { chatCache.delete(key); return null; }
     const chatId = Math.max(...ids);
     chatCache.set(key, { at: Date.now(), chatId });
@@ -176,8 +197,11 @@ export function bitrix(webhookUrl: string, fetchImpl: typeof fetch = fetch): Bit
       try {
         await send();
       } catch (e) {
-        // usuário do webhook fora do chat: entra na conversa (sem interceptar o operador) e tenta de novo
-        if (!/access|acesso|permission/i.test((e as Error).message)) throw e;
+        // usuário do webhook fora do chat: entra na conversa (sem interceptar o operador) e tenta de novo.
+        // O Bitrix responde "CANCELED: Você não pode enviar mensagens para o bate-papo especificado."
+        const msg = (e as Error).message;
+        if (/insufficient_scope|higher privileges/i.test(msg)) throw new BitrixError('webhook sem a permissão "Bate-papo e notificações (im)"');
+        if (!/access|acesso|permission|canceled|não pode enviar|cannot send/i.test(msg)) throw e;
         await call('imopenlines.session.join', { CHAT_ID: chatId });
         await send();
       }

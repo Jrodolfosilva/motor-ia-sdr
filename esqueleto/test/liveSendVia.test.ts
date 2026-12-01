@@ -76,6 +76,47 @@ describe('Bitrix.sendToChat', () => {
     expect(calls[3][1]).toEqual({ DIALOG_ID: 'chat15', MESSAGE: 'olá' });
   });
 
+  it('erro CANCELED ("Você não pode enviar") também entra na conversa e tenta de novo', async () => {
+    const calls: string[] = [];
+    let denied = true;
+    const fetchImpl = (async (url: string) => {
+      const method = url.split('/').pop()!.replace('.json', '');
+      calls.push(method);
+      const ok = (result: unknown) => new Response(JSON.stringify({ result }), { status: 200 });
+      if (method === 'imopenlines.crm.chat.get') return ok([{ CHAT_ID: '8171' }]);
+      if (method === 'im.message.add' && denied) {
+        denied = false;
+        return new Response(JSON.stringify({ error: 'CANCELED', error_description: 'Você não pode enviar mensagens para o bate-papo especificado.' }), { status: 400 });
+      }
+      return ok(true);
+    }) as typeof fetch;
+    expect(await bitrix('https://x.bitrix24.com.br/rest/1/abc/', fetchImpl).sendToChat(42, 'olá')).toBe(true);
+    expect(calls).toEqual(['imopenlines.crm.chat.get', 'im.message.add', 'imopenlines.session.join', 'im.message.add']);
+  });
+
+  it('lead sem chat: usa o chat do lead duplicado/contato com o mesmo telefone', async () => {
+    const fetchImpl = (async (url: string, init: any) => {
+      const method = url.split('/').pop()!.replace('.json', '');
+      const body = JSON.parse(init.body);
+      const ok = (result: unknown) => new Response(JSON.stringify({ result }), { status: 200 });
+      if (method === 'imopenlines.crm.chat.get') return ok(body.CRM_ENTITY_TYPE === 'LEAD' && body.CRM_ENTITY === 43 ? [{ CHAT_ID: '99' }] : []);
+      if (method === 'crm.lead.get') return ok({ ID: '42', CONTACT_ID: '7', PHONE: [{ VALUE: '+5581987702501' }] });
+      if (method === 'crm.duplicate.findbycomm') return ok(body.entity_type === 'LEAD' ? { LEAD: [42, 43] } : { CONTACT: [7] });
+      if (method === 'im.message.add') { expect(body.DIALOG_ID).toBe('chat99'); return ok(1); }
+      return ok(true);
+    }) as typeof fetch;
+    expect(await bitrix('https://x.bitrix24.com.br/rest/1/abc/', fetchImpl).sendToChat(42, 'olá')).toBe(true);
+  });
+
+  it('webhook sem escopo im: erro claro', async () => {
+    const fetchImpl = (async (url: string) => {
+      const method = url.split('/').pop()!.replace('.json', '');
+      if (method === 'imopenlines.crm.chat.get') return new Response(JSON.stringify({ result: [{ CHAT_ID: '1' }] }), { status: 200 });
+      return new Response(JSON.stringify({ error: 'insufficient_scope', error_description: 'The request requires higher privileges than provided by the webhook token' }), { status: 401 });
+    }) as typeof fetch;
+    await expect(bitrix('https://x.bitrix24.com.br/rest/1/abc/', fetchImpl).sendToChat(42, 'olá')).rejects.toThrow(/\(im\)/);
+  });
+
   it('sem chat ativo: false', async () => {
     const fetchImpl = (async () => new Response(JSON.stringify({ result: [] }), { status: 200 })) as unknown as typeof fetch;
     expect(await bitrix('https://x.bitrix24.com.br/rest/1/abc/', fetchImpl).sendToChat(42, 'olá')).toBe(false);
