@@ -11,8 +11,10 @@ export interface UserDoc {
   role: UserRole;
   /** Agentes (chave do kit) que o editor pode abrir. Admin ignora. */
   agents: string[];
-  /** Segredo TOTP em base32. Nunca sai do servidor. */
-  totpSecret: string;
+  /** Segredo TOTP em base32 (login com app autenticador). Nunca sai do servidor. */
+  totpSecret: string | null;
+  /** Senha (scrypt) definida pelo admin no painel. Se existe, o login é por senha. */
+  passwordHash: string | null;
   /** Último passo TOTP aceito: o mesmo código não entra duas vezes. */
   totpLastStep: number;
   active: boolean;
@@ -27,7 +29,8 @@ const UserSchema = new Schema<UserDoc>(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     role: { type: String, enum: ['admin', 'editor'], default: 'admin' },
     agents: { type: [String], default: [] },
-    totpSecret: { type: String, required: true, select: false },
+    totpSecret: { type: String, default: null, select: false },
+    passwordHash: { type: String, default: null, select: false },
     totpLastStep: { type: Number, default: 0, select: false },
     active: { type: Boolean, default: true },
     lastLoginAt: { type: Date, default: null },

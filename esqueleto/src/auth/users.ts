@@ -1,12 +1,11 @@
-// Usuários do painel (só admin): listar, criar editor/admin, escolher os agentes do editor, desativar,
-// gerar QR novo do autenticador e excluir. O segredo TOTP só aparece uma vez (no QR da criação/reset).
+// Usuários do painel (só admin): listar, criar editor/admin com senha definida pelo admin, escolher os
+// agentes do editor, trocar senha, desativar e excluir. (Admin criado pela CLI entra com app autenticador.)
 import express, { type Request, type Response } from 'express';
 import { Types } from 'mongoose';
-import QRCode from 'qrcode';
 import { UserModel, type UserRole } from '../db/models/User';
 import { listKits } from '../adapters/kitRepo';
 import { currentUser, toAuthUser } from './auth';
-import { newTotpSecret, otpauthUri } from './totp';
+import { hashPassword, passwordProblem } from './password';
 
 export const usersRouter = express.Router();
 
@@ -16,16 +15,11 @@ const ROLES: UserRole[] = ['admin', 'editor'];
 const row = (u: any) => ({
   ...toAuthUser(u),
   agents: u.agents ?? [],
+  login: u.passwordHash ? 'senha' : 'autenticador',
   active: !!u.active,
   lastLoginAt: u.lastLoginAt ?? null,
   createdAt: u.createdAt ?? null,
 });
-
-/** QR para o app autenticador (mostrado uma vez). */
-async function enrollment(secret: string, email: string) {
-  const uri = otpauthUri(secret, email);
-  return { qr: await QRCode.toDataURL(uri, { width: 280, margin: 2 }), secret: secret.replace(/(.{4})/g, '$1 ').trim() };
-}
 
 /** Só chaves de agentes que existem, sem repetir. */
 async function cleanAgents(v: unknown): Promise<string[]> {
@@ -39,7 +33,7 @@ const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
   (req: Request, res: Response, next: express.NextFunction) => { fn(req, res).catch(next); };
 
 usersRouter.get('/', wrap(async (_req, res) => {
-  const users = await UserModel.find().sort({ role: 1, name: 1 }).lean();
+  const users = await UserModel.find().select('+passwordHash').sort({ role: 1, name: 1 }).lean();
   res.json({ users: users.map(row) });
 }));
 
@@ -52,10 +46,11 @@ usersRouter.post('/', wrap(async (req, res) => {
   if (!ROLES.includes(role)) return res.status(400).json({ error: 'Perfil inválido.' });
   const agents = role === 'editor' ? await cleanAgents(req.body?.agents) : [];
   if (role === 'editor' && !agents.length) return res.status(400).json({ error: 'Escolha pelo menos um agente para o editor.' });
+  const bad = passwordProblem(req.body?.password);
+  if (bad) return res.status(400).json({ error: bad });
   if (await UserModel.exists({ email })) return res.status(409).json({ error: 'Já existe um usuário com esse e-mail.' });
-  const secret = newTotpSecret();
-  const u = await UserModel.create({ name, email, role, agents, totpSecret: secret });
-  res.status(201).json({ user: row(u.toObject()), enrollment: await enrollment(secret, email) });
+  const u = await UserModel.create({ name, email, role, agents, passwordHash: await hashPassword(req.body.password) });
+  res.status(201).json({ user: row(u.toObject()) });
 }));
 
 usersRouter.put('/:id', wrap(async (req, res) => {
@@ -80,18 +75,18 @@ usersRouter.put('/:id', wrap(async (req, res) => {
     if (role === 'editor' && !(set.agents as string[]).length) return res.status(400).json({ error: 'Escolha pelo menos um agente para o editor.' });
   }
   await UserModel.updateOne({ _id: u._id }, { $set: set });
-  res.json({ user: row(await UserModel.findById(id).lean()) });
+  res.json({ user: row(await UserModel.findById(id).select('+passwordHash').lean()) });
 }));
 
-/** Celular perdido/trocado: QR novo (o antigo para de funcionar). */
-usersRouter.post('/:id/reset-code', wrap(async (req, res) => {
+/** Define/troca a senha (o usuário passa a entrar com e-mail + senha). */
+usersRouter.put('/:id/password', wrap(async (req, res) => {
   const id = String(req.params.id);
   if (!validId(id)) return res.sendStatus(404);
-  const u = await UserModel.findById(id).lean();
-  if (!u) return res.sendStatus(404);
-  const secret = newTotpSecret();
-  await UserModel.updateOne({ _id: u._id }, { $set: { totpSecret: secret, totpLastStep: 0 } });
-  res.json({ user: row(u), enrollment: await enrollment(secret, u.email) });
+  const bad = passwordProblem(req.body?.password);
+  if (bad) return res.status(400).json({ error: bad });
+  const r = await UserModel.updateOne({ _id: id }, { $set: { passwordHash: await hashPassword(req.body.password) } });
+  if (!r.matchedCount) return res.sendStatus(404);
+  res.json({ user: row(await UserModel.findById(id).select('+passwordHash').lean()) });
 }));
 
 usersRouter.delete('/:id', wrap(async (req, res) => {

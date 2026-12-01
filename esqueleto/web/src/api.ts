@@ -425,9 +425,7 @@ async function req<T>(path: string, body?: unknown, method?: string): Promise<T>
 export type UserRole = 'admin' | 'editor';
 export interface AuthUser { id: string; name: string; email: string; role: UserRole; agents: string[] }
 /** Usuário na tela de Usuários (admin). */
-export interface PanelUser extends AuthUser { active: boolean; lastLoginAt: string | null; createdAt: string | null }
-/** QR do autenticador: aparece uma vez, ao criar o usuário ou gerar código novo. */
-export interface Enrollment { qr: string; secret: string }
+export interface PanelUser extends AuthUser { login: 'senha' | 'autenticador'; active: boolean; lastLoginAt: string | null; createdAt: string | null }
 
 export const api = {
   me: () => req<{ user: AuthUser }>('/api/auth/me').then((r) => r.user),
@@ -519,11 +517,12 @@ export const api = {
   liveLog: (key: string, id: string) => req<LiveLog>(`/api/agents/${encodeURIComponent(key)}/integration/logs/${encodeURIComponent(id)}`),
   /** Página do link público: só nome, documentos e lead de teste, sem prompt/config. */
   listUsers: () => req<{ users: PanelUser[] }>('/api/users').then((r) => r.users),
-  createUser: (body: { name: string; email: string; role: UserRole; agents: string[] }) =>
-    req<{ user: PanelUser; enrollment: Enrollment }>('/api/users', body),
+  createUser: (body: { name: string; email: string; password: string; role: UserRole; agents: string[] }) =>
+    req<{ user: PanelUser }>('/api/users', body).then((r) => r.user),
   updateUser: (id: string, body: Partial<{ name: string; role: UserRole; agents: string[]; active: boolean }>) =>
     req<{ user: PanelUser }>(`/api/users/${encodeURIComponent(id)}`, body, 'PUT').then((r) => r.user),
-  resetUserCode: (id: string) => req<{ user: PanelUser; enrollment: Enrollment }>(`/api/users/${encodeURIComponent(id)}/reset-code`, {}),
+  setUserPassword: (id: string, password: string) =>
+    req<{ user: PanelUser }>(`/api/users/${encodeURIComponent(id)}/password`, { password }, 'PUT').then((r) => r.user),
   deleteUser: (id: string) => req<{ ok: true }>(`/api/users/${encodeURIComponent(id)}`, undefined, 'DELETE'),
   getPublicAgent: (token: string) => req<PublicAgent>(`/api/public/agent?t=${encodeURIComponent(token)}`),
 };

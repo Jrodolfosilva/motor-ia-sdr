@@ -1,4 +1,4 @@
-// Tela de login do painel: e-mail + código de 6 dígitos do app autenticador.
+// Tela de login do painel: e-mail + senha (usuários criados no painel) ou código de 6 dígitos do app autenticador.
 import { FormEvent, useState } from 'react';
 import { Bot, KeyRound } from 'lucide-react';
 import { api, type AuthUser } from './api';
@@ -34,29 +34,25 @@ export default function Login({ onLogin }: { onLogin: (u: AuthUser) => void }) {
           </div>
         </div>
         <h1>Entrar</h1>
-        <p className="muted">Use o código de 6 dígitos do seu app autenticador.</p>
+        <p className="muted">Use a senha que o administrador definiu para você (ou o código do app autenticador).</p>
 
         <label className="login-field">
           <span>E-mail</span>
           <input type="email" autoComplete="username" autoFocus required value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
         <label className="login-field">
-          <span>Código do autenticador</span>
+          <span>Senha ou código</span>
           <input
-            className="login-code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="\d{6}"
-            maxLength={6}
+            type="password"
+            autoComplete="current-password"
             required
-            placeholder="000000"
             value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            onChange={(e) => setCode(e.target.value)}
           />
         </label>
 
         {error && <div className="alert danger">{error}</div>}
-        <button className="btn primary login-btn" disabled={busy || code.length !== 6 || !email}>
+        <button className="btn primary login-btn" disabled={busy || !code || !email}>
           <KeyRound size={16} /> {busy ? 'Entrando…' : 'Entrar'}
         </button>
       </form>

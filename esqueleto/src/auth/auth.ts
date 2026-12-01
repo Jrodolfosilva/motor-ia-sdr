@@ -4,6 +4,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { redis } from '../db/connection';
 import { UserModel, type UserRole } from '../db/models/User';
 import { allowHit } from '../adapters/rateLimit';
+import { verifyPassword } from './password';
 import { verifyTotp } from './totp';
 
 const COOKIE = 'hub_sid';
@@ -101,27 +102,36 @@ export async function agentGuard(req: Request, res: Response, next: NextFunction
   }
 }
 
-const GENERIC_FAIL = 'E-mail ou código inválido.';
+const GENERIC_FAIL = 'E-mail, senha ou código inválido.';
 
 export const authRouter = express.Router();
 
 authRouter.post('/login', async (req, res) => {
   const email = String(req.body?.email ?? '').trim().toLowerCase();
-  const code = String(req.body?.code ?? '').replace(/\s+/g, '');
-  if (!email || !code) return res.status(400).json({ error: 'Informe e-mail e código.' });
+  const rawCode = String(req.body?.code ?? '');
+  const code = rawCode.replace(/\s+/g, '');
+  if (!email || !rawCode) return res.status(400).json({ error: 'Informe e-mail e senha (ou código).' });
 
   // 6 dígitos = 1 milhão de combinações: limite por IP e por e-mail (Redis)
   const ipOk = await allowHit(`login:ip:${req.ip}`, 20, 15 * 60);
   const emailOk = await allowHit(`login:email:${email}`, 5, 15 * 60);
   if (!ipOk || !emailOk) return res.status(429).json({ error: 'Muitas tentativas. Espere 15 minutos.' });
 
-  const user = await UserModel.findOne({ email, active: true }).select('+totpSecret +totpLastStep');
-  const step = user ? verifyTotp(user.totpSecret, code) : null;
-  if (!user || step === null || step <= user.totpLastStep) return res.status(401).json({ error: GENERIC_FAIL });
+  const user = await UserModel.findOne({ email, active: true }).select('+totpSecret +totpLastStep +passwordHash');
+  if (!user) return res.status(401).json({ error: GENERIC_FAIL });
 
-  // grava o passo só se ninguém usou esse código no meio tempo (corrida)
-  const upd = await UserModel.updateOne({ _id: user._id, totpLastStep: { $lt: step } }, { $set: { totpLastStep: step, lastLoginAt: new Date() } });
-  if (!upd.modifiedCount) return res.status(401).json({ error: GENERIC_FAIL });
+  if (user.passwordHash) {
+    // usuário criado no painel: senha definida pelo admin
+    if (!(await verifyPassword(rawCode, user.passwordHash))) return res.status(401).json({ error: GENERIC_FAIL });
+    await UserModel.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+  } else {
+    // app autenticador (TOTP): 6 dígitos, cada código vale uma vez
+    const step = user.totpSecret ? verifyTotp(user.totpSecret, code) : null;
+    if (step === null || step <= user.totpLastStep) return res.status(401).json({ error: GENERIC_FAIL });
+    // grava o passo só se ninguém usou esse código no meio tempo (corrida)
+    const upd = await UserModel.updateOne({ _id: user._id, totpLastStep: { $lt: step } }, { $set: { totpLastStep: step, lastLoginAt: new Date() } });
+    if (!upd.modifiedCount) return res.status(401).json({ error: GENERIC_FAIL });
+  }
 
   const token = randomBytes(32).toString('base64url');
   await redis.set(sessKey(token), String(user._id), 'EX', SESSION_TTL_SEC);
