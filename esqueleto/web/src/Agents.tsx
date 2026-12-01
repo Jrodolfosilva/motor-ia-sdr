@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Bot, MessageCircle, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { api, type AgentSummary, type KitSection } from './api';
 import PublicLinkCard from './PublicLinkCard';
+import { useIsAdmin } from './user';
 
 export default function Agents({ current, onOpen }: {
   current: string;
@@ -14,6 +15,7 @@ export default function Agents({ current, onOpen }: {
   const [sections, setSections] = useState<KitSection[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const admin = useIsAdmin();
 
   const load = () =>
     api.listAgents().then((r) => { setAgents(r.agents); setSections(r.sections); }).catch((e) => setError(e.message));
@@ -38,11 +40,11 @@ export default function Agents({ current, onOpen }: {
       <div className="agents-bar">
         <span className="muted">{agents.length} {agents.length === 1 ? 'agente' : 'agentes'} · mesmo motor, configurações diferentes</span>
         <div className="spacer" />
-        <button className="btn primary" onClick={() => setCreating((v) => !v)}><Plus size={16} /> Novo agente</button>
+        {admin && <button className="btn primary" onClick={() => setCreating((v) => !v)}><Plus size={16} /> Novo agente</button>}
       </div>
       {error && <div className="alert danger">{error}</div>}
 
-      {creating && (
+      {admin && creating && (
         <NewAgent
           agents={agents}
           sections={sections}
@@ -73,7 +75,7 @@ export default function Agents({ current, onOpen }: {
               <button className="btn small primary" onClick={() => onOpen(a.key, 'agent')}><Pencil size={14} /> Editar</button>
               <button className="btn small" onClick={() => onOpen(a.key, 'sim')}><MessageCircle size={14} /> Simular</button>
               <div className="spacer" />
-              <button className="btn small danger-btn" onClick={() => remove(a)} disabled={agents.length <= 1} title="Excluir"><Trash2 size={14} /></button>
+              {admin && <button className="btn small danger-btn" onClick={() => remove(a)} disabled={agents.length <= 1} title="Excluir"><Trash2 size={14} /></button>}
             </div>
           </section>
         ))}

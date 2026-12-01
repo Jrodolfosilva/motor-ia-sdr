@@ -6,6 +6,7 @@ import CostPanel, { brl, usd } from './CostPanel';
 import { api, type PendingStatus, type RequiredDocument, type CrmConfig, type RequiredField, type Session, } from './api';
 import Phone, { COLD_LEAD_DRAFT } from './Phone';
 import type { TestLead } from './api';
+import { useIsAdmin } from './user';
 
 const STATUS_LABEL: Record<string, { text: string; tone: string }> = {
   active: { text: 'Em atendimento', tone: 'success' },
@@ -59,6 +60,7 @@ function parseExtras(text: string): Record<string, string> {
 }
 
 export default function Simulator({ agentKey }: { agentKey: string }) {
+  const admin = useIsAdmin();
   const [session, setSession] = useState<Session | null>(null);
   const [agentName, setAgentName] = useState('Atendimento');
   const [fields, setFields] = useState<RequiredField[]>([]);
@@ -232,11 +234,11 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
             <strong>{done}<span className="of">/{total}</span></strong>
             <small>Roteiro ({qDone}/{fields.length} perguntas · {dDone}/{docs.length} docs)</small>
           </div>
-          <div className="stat">
+          {admin && <div className="stat">
             <span className="stat-icon"><Cpu size={18} strokeWidth={1.8} /></span>
             <strong className="stat-money">{brl(session?.cost?.totals.brl ?? 0)}</strong>
             <small>Custo · {usd(session?.cost?.totals.usd ?? 0)} · {session?.cost?.items.length ?? 0} chamadas</small>
-          </div>
+          </div>}
         </div>
 
         {crmCfg && <KanbanCard cfg={crmCfg} crm={session?.crm} />}
@@ -376,7 +378,7 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
           )}
         </section>
 
-        {session?.cost && <CostPanel cost={session.cost} />}
+        {admin && session?.cost && <CostPanel cost={session.cost} />}
 
         <section className="card">
           <div className="card-head">
@@ -391,7 +393,7 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
                 <details key={i}>
                   <summary>
                     <span className={`badge step-${l.step}`}>{l.step}</span>
-                    <span className="log-model">{l.model}</span>
+                    {l.model && <span className="log-model">{l.model}</span>}
                   </summary>
                   <pre>{l.systemPrompt}</pre>
                 </details>

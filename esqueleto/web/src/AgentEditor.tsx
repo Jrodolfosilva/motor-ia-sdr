@@ -9,6 +9,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import IntegrationEditor from './IntegrationEditor';
+import { useIsAdmin } from './user';
 import {
   api, type AgentConfig, type PublicLink, type Reception, type ReceptionMessage, type ClassificationLabel, type DocumentFileType, type FollowUpStep, type KitFile, type TestLeadKind, type RequiredDocument, type Rule, type RuleOperator, type WhatsAppTemplate,
 } from './api';
@@ -241,6 +242,7 @@ function RuleRow({ rule, fields, onChange, onRemove }: {
 // ---------- tela ----------
 
 export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; onSaved?: () => void }) {
+  const admin = useIsAdmin();
   const [loaded, setLoaded] = useState<AgentConfig | null>(null);
   const [link, setLink] = useState<PublicLink>({ enabled: false, token: null });
   const [kit, setKit] = useState<KitFile | null>(null);
@@ -368,7 +370,7 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
                 Template: aparece primeiro como base ao criar agentes novos (dá para copiar só algumas partes do fluxo)
               </label>
               <Area label="Informações da empresa (company_info)" rows={10} value={k.company_info} onChange={(v) => setKitInfo({ company_info: v })} hint="Vai no prompt do responder. Honorários, prazos, prova social etc." />
-              <h2>Modelos</h2>
+              {admin && <><h2>Modelos</h2>
               <div className="grid2">
                 <label className="f">
                   <span>Provider</span>
@@ -381,7 +383,7 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
                 {(['responder', 'extractor', 'qualifier', 'vision'] as const).map((role) => (
                   <Text key={role} label={`Modelo: ${role}`} value={a.models?.[role]} onChange={(v) => setAgent({ models: { ...a.models, [role]: v } })} />
                 ))}
-              </div>
+              </div></>}
               <h2>Limites</h2>
               <div className="grid3">
                 <Num label="Máx. turnos" value={a.max_turns} onChange={(v) => setAgent({ max_turns: v ?? 20 })} hint="Passou disso → handoff" />

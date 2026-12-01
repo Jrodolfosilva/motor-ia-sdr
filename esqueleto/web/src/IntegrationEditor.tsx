@@ -8,6 +8,7 @@ import {
 } from './api';
 import { AiHealthCard, LiveReport } from './LiveReport';
 import SendgreenIntegration from './SendgreenIntegration';
+import { useIsAdmin } from './user';
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const varCount = (body: string) => Math.max(0, ...[...(body ?? '').matchAll(/\{\{\s*(\d+)\s*\}\}/g)].map((m) => Number(m[1])));
@@ -77,6 +78,7 @@ export default function IntegrationEditor({ agentKey, value, templates, openingI
   fields: RequiredField[];
   onChange: (patch: { integration?: IntegrationConfig; templates?: WhatsAppTemplate[]; opening_template_id?: string | null }) => void;
 }) {
+  const admin = useIsAdmin();
   const cfg = { ...defaultIntegration(), ...(value ?? {}) };
   const set = (patch: Partial<IntegrationConfig>) => onChange({ integration: { ...cfg, ...patch } });
   const [info, setInfo] = useState<IntegrationInfo | null>(null);
@@ -140,7 +142,7 @@ export default function IntegrationEditor({ agentKey, value, templates, openingI
       </p>
       {err && <div className="alert warning">{err}</div>}
 
-      <AiHealthCard agentKey={agentKey} />
+      {admin && <AiHealthCard agentKey={agentKey} />}
 
       <div className="fu-box">
         <label className="f f-check" style={{ paddingTop: 0 }}>

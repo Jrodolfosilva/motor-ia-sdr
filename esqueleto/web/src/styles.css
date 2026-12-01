@@ -626,6 +626,11 @@ a.wa-file { color: inherit; text-decoration: none; }
 .agent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; }
 .agent-card { display: flex; flex-direction: column; gap: 14px; }
 .agent-card.current { border-color: var(--brand); }
+/* usuários */
+.agent-card.inactive { opacity: .6; }
+.user-agents { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.user-qr { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-bottom: 16px; }
+.user-qr img { background: #fff; border-radius: 8px; padding: 6px; }
 .agent-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .agent-name { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .agent-name strong { font-size: 15.5px; overflow-wrap: anywhere; }

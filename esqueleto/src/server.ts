@@ -28,7 +28,8 @@ import { sessionRepo } from './adapters/sessionRepo';
 import { backfillLiveLogs, backfillLiveStats } from './adapters/liveLog';
 import { getObject, objectKeyFor, putObject, sendObject } from './adapters/storage';
 import { allowHit } from './adapters/rateLimit';
-import { authRouter, currentUser, requireAdmin } from './auth/auth';
+import { agentGuard, authRouter, canAccessAgent, currentUser, isAdminUser, requireAdmin, type AuthUser } from './auth/auth';
+import { usersRouter } from './auth/users';
 import { openingTemplate, openWithTemplate } from './engine/templates';
 import { createRuntime } from './integrations/runtime';
 import { deleteSecrets } from './integrations/secrets';
@@ -92,11 +93,17 @@ app.set('trust proxy', true); // IP real atrás de proxy (Render/Railway/Nginx) 
 // rawBody: o webhook do Sendgreen confere a assinatura HMAC sobre o corpo exato que chegou
 app.use(express.json({ verify: (req, _res, buf) => { (req as any).rawBody = buf; } }));
 app.use('/api/auth', authRouter);
-// painel: configuração dos agentes e custos só com login (admin)
-app.use(['/api/agents', '/api/cost'], requireAdmin);
-// conversas: admin (painel) ou visitante do link público; prompts/logs só para quem está logado
+// painel: agentes com login (editor só os dele, ver agentGuard); custos e usuários só admin
+app.use('/api/agents', agentGuard);
+app.use('/api/cost', requireAdmin);
+app.use('/api/users', requireAdmin, usersRouter);
+// conversas: painel (logado) ou visitante do link público; prompts/logs só para quem está logado
 app.use('/api/sessions', async (req, _res, next) => { try { await currentUser(req); next(); } catch (e) { next(e); } });
-const isAdmin = (req: express.Request) => !!(req as any)._authUser;
+const userOf = (req: express.Request) => (req as any)._authUser as AuthUser | null | undefined;
+/** Logado no painel (admin ou editor). Quem não está é visitante do link público. */
+const isAdmin = (req: express.Request) => !!userOf(req);
+/** Vê custos e modelos de IA (só admin; editor e visitante não). */
+const seesCost = (req: express.Request) => isAdminUser(userOf(req));
 // App React compilado (web/dist) quando existe (Docker); senão o chat simples de public/.
 const WEB_DIST = join(__dirname, '../web/dist');
 if (existsSync(WEB_DIST)) app.use(express.static(WEB_DIST));
@@ -154,7 +161,7 @@ app.get('/t/:token', wrap(async (req, res) => {
 
 /** Visitante (sem login) só usa conversas abertas por um link público que continua ligado. */
 async function canUse(req: express.Request, s: Session): Promise<boolean> {
-  if (isAdmin(req)) return true;
+  if (isAdmin(req)) return canAccessAgent(userOf(req), s.agentId);
   return !!s.publicToken && (await kitKeyByToken(s.publicToken)) === s.agentId;
 }
 const LINK_OFF = 'Este link de teste foi desativado.';
@@ -185,9 +192,13 @@ app.get('/api/public/agent', wrap(async (req, res) => {
 
 // ---------- Agentes (MongoDB, coleção kits; salvar recarrega sem reiniciar) ----------
 
-async function agentPayload(key: string) {
+/** Campos do kit que dizem qual IA o agente usa: o editor não vê nem altera (o servidor mantém os salvos). */
+const AI_FIELDS = ['provider', 'model', 'models'] as const;
+
+async function agentPayload(key: string, user?: AuthUser | null) {
   const { raw } = await agentFor(key);
   const { system_prompt: systemPrompt = '', ...agentRest } = raw.agent ?? {};
+  if (!isAdminUser(user)) for (const f of AI_FIELDS) delete (agentRest as Record<string, unknown>)[f];
   return {
     key, kitPath: `mongodb/kits/${key}`, hasApiKey: API_KEY !== '',
     kit: { ...raw, agent: agentRest }, system_prompt: systemPrompt, crmEvents: CRM_EVENTS,
@@ -195,8 +206,10 @@ async function agentPayload(key: string) {
   };
 }
 
-app.get('/api/agents', wrap(async (_req, res) => {
-  res.json({ agents: await listKits(), sections: KIT_SECTIONS.map(({ id, label }) => ({ id, label })) });
+app.get('/api/agents', wrap(async (req, res) => {
+  const user = userOf(req);
+  const agents = (await listKits()).filter((a) => canAccessAgent(user, a.key));
+  res.json({ agents, sections: KIT_SECTIONS.map(({ id, label }) => ({ id, label })) });
 }));
 
 /** Novo agente: em branco, ou a partir de outro (template) copiando só as partes escolhidas. */
@@ -209,10 +222,10 @@ app.post('/api/agents', wrap(async (req, res) => {
     if (e instanceof NotFound) throw e;
     return res.status(400).json({ error: (e as Error).message });
   }
-  res.status(201).json(await agentPayload(key));
+  res.status(201).json(await agentPayload(key, userOf(req)));
 }));
 
-app.get('/api/agents/:key', wrap(async (req, res) => { res.json(await agentPayload(String(req.params.key))); }));
+app.get('/api/agents/:key', wrap(async (req, res) => { res.json(await agentPayload(String(req.params.key), userOf(req))); }));
 
 /** Ping: IA (chave, crédito e cada modelo do agente) + banco e Redis. Faz uma chamada mínima por modelo. */
 app.get('/api/agents/:key/health', wrap(async (req, res) => {
@@ -234,6 +247,14 @@ app.put('/api/agents/:key', wrap(async (req, res) => {
   }
   delete kit.agent.system_prompt_file;
   kit.agent.system_prompt = systemPrompt;
+  if (!isAdminUser(userOf(req))) {
+    // editor não vê os modelos: mantém os que já estão salvos (ignora o que vier)
+    const saved = (await agentFor(key)).raw.agent ?? {};
+    for (const f of AI_FIELDS) {
+      if (saved[f] === undefined) delete kit.agent[f];
+      else kit.agent[f] = saved[f];
+    }
+  }
   try {
     kitToAgent(kit, API_KEY); // valida antes de gravar
   } catch (e) {
@@ -241,7 +262,7 @@ app.put('/api/agents/:key', wrap(async (req, res) => {
   }
   await saveKit(key, kit);
   forget(key);
-  res.json(await agentPayload(key));
+  res.json(await agentPayload(key, userOf(req)));
 }));
 
 app.delete('/api/agents/:key', wrap(async (req, res) => {
@@ -360,9 +381,14 @@ app.get('/api/cost/baseline', wrap(async (req, res) => {
   });
 }));
 
-function view(s: Session, admin = false) {
-  if (!admin) return { ...s, logs: [], cost: computeCost(s) }; // sem prompts para fora
-  return { ...s, logs: s.logs.map(({ raw: _raw, ...l }) => l), cost: computeCost(s) };
+/** O que cada um vê da sessão: visitante (sem prompts), editor (prompts, sem modelo nem custo) ou admin (tudo). */
+type Viewer = 'public' | 'editor' | 'admin';
+const viewerOf = (req: express.Request): Viewer => (seesCost(req) ? 'admin' : isAdmin(req) ? 'editor' : 'public');
+
+function view(s: Session, who: Viewer = 'public') {
+  if (who === 'admin') return { ...s, logs: s.logs.map(({ raw: _raw, ...l }) => l), cost: computeCost(s) };
+  const logs = who === 'editor' ? s.logs.map(({ raw: _raw, ...l }) => ({ ...l, model: '' })) : []; // visitante: sem prompts
+  return { ...s, audioUsage: [], logs, cost: null };
 }
 
 // ---------- Tempo real (SSE) + fila de turnos por sessão ----------
@@ -373,17 +399,16 @@ function view(s: Session, admin = false) {
 const SIM_FAST = process.env.SIM_FAST === '1';
 const SIM_DEBOUNCE_MS = SIM_FAST ? 0 : Number(process.env.SIM_DEBOUNCE_MS ?? 1500); // junta rajada de mensagens
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, SIM_FAST ? 0 : ms));
-const subscribers = new Map<string, Set<{ res: express.Response; admin: boolean }>>();
+const subscribers = new Map<string, Set<{ res: express.Response; who: Viewer }>>();
 const turns = new Map<string, { running: boolean; again: boolean; timer: NodeJS.Timeout | null }>();
 
 function publish(s: Session) {
   sessionRepo.touch(s);
   const subs = subscribers.get(s.id);
   if (!subs?.size) return;
-  const cache: Partial<Record<'admin' | 'public', string>> = {};
+  const cache: Partial<Record<Viewer, string>> = {};
   for (const sub of subs) {
-    const k = sub.admin ? 'admin' : 'public';
-    sub.res.write((cache[k] ??= `data: ${JSON.stringify(view(s, sub.admin))}\n\n`));
+    sub.res.write((cache[sub.who] ??= `data: ${JSON.stringify(view(s, sub.who))}\n\n`));
   }
 }
 
@@ -523,8 +548,8 @@ app.get('/api/sessions/:id/stream', async (req, res) => {
   if (!s) return;
   res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
   res.flushHeaders();
-  const sub = { res, admin: isAdmin(req) };
-  res.write(`data: ${JSON.stringify(view(s, sub.admin))}\n\n`);
+  const sub = { res, who: viewerOf(req) };
+  res.write(`data: ${JSON.stringify(view(s, sub.who))}\n\n`);
   const set = subscribers.get(s.id) ?? new Set();
   set.add(sub);
   subscribers.set(s.id, set);
@@ -544,18 +569,19 @@ app.post('/api/sessions', wrap(async (req, res) => {
   } else {
     if (!isAdmin(req)) return res.status(401).json({ error: 'Login necessário.' });
     agentKey = String(req.body?.agent ?? '');
+    if (!canAccessAgent(userOf(req), agentKey)) return res.status(404).json({ error: 'Agente não encontrado.' });
   }
   await agentFor(agentKey); // 404 se o agente não existe
   if (!(await allowNewSession(req))) return res.status(429).json({ error: TOO_MANY });
   const s = createSession(agentKey, req.body?.phone, req.body?.custom_fields ?? {});
   if (token) s.publicToken = token;
   await sessionRepo.add(s);
-  res.json(view(s, isAdmin(req)));
+  res.json(view(s, viewerOf(req)));
 }));
 
 app.get('/api/sessions/:id', async (req, res) => {
   const s = await sessionFor(req, res);
-  if (s) res.json(view(s, isAdmin(req)));
+  if (s) res.json(view(s, viewerOf(req)));
 });
 
 app.post('/api/sessions/:id/reset', async (req, res) => {
@@ -566,7 +592,7 @@ app.post('/api/sessions/:id/reset', async (req, res) => {
   const s = createSession(old.agentId, old.phone, req.body?.custom_fields ?? {});
   s.publicToken = old.publicToken ?? null;
   await sessionRepo.add(s);
-  res.json(view(s, isAdmin(req)));
+  res.json(view(s, viewerOf(req)));
 });
 
 // Testes: "pular espera" envia já o próximo follow-up da sequência (como se a lead tivesse sumido).
@@ -575,7 +601,7 @@ app.post('/api/sessions/:id/followup', async (req, res) => {
   if (!s) return;
   try {
     const sent = await fireFollowup(s, true);
-    res.status(sent ? 202 : 409).json(sent ? view(s, isAdmin(req)) : { error: 'Nenhum follow-up pendente agora (a lead precisa estar sem responder a IA).' });
+    res.status(sent ? 202 : 409).json(sent ? view(s, viewerOf(req)) : { error: 'Nenhum follow-up pendente agora (a lead precisa estar sem responder a IA).' });
   } catch (e) {
     res.status(500).json({ error: (e as Error).message });
   }
@@ -593,7 +619,7 @@ app.post('/api/sessions/:id/start', async (req, res) => {
     await planFollowup(s).catch(() => {});
     publish(s);
   } else if (untouched && !tpl && !turns.get(s.id)?.running) scheduleTurn(s, 0);
-  res.status(202).json(view(s, isAdmin(req)));
+  res.status(202).json(view(s, viewerOf(req)));
 });
 
 app.post('/api/sessions/:id/messages', async (req, res) => {
@@ -663,12 +689,12 @@ async function ingest(s: Session, msg: SimMessage, res: express.Response) {
 
   if (s.state.status !== 'active') {
     await ctx.pipeline.emitEvent({ kind: 'info', message: 'A conversa já foi encerrada pela IA. Clique em "Reiniciar" para testar de novo.' });
-    return res.json(view(s, isAdmin(res.req)));
+    return res.json(view(s, viewerOf(res.req)));
   }
 
   const decision = await intake(ctx, msg, true);
   if (decision === 'schedule') scheduleTurn(s);
-  res.status(202).json(view(s, isAdmin(res.req)));
+  res.status(202).json(view(s, viewerOf(res.req)));
 }
 
 // ---------- Áudio gravado no simulador (microfone) ----------
