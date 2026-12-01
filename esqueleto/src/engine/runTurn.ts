@@ -581,8 +581,8 @@ export async function handOff(
     await sendLibraryMedia(ctx, agent.kit.media_library.filter((m) => m.send_on_handoff).map((m) => m.id));
   }
 
-  // TODO: montar card completo (docs/07 "Card de resumo") em briefing.ts
-  await channel.postInternalNote(`📋 Resumo da IA para a equipe\nMotivo: ${reason}${summary ? `\n${summary}` : ''}${await pendingNote(ctx)}`);
+  const motivo = reason === 'classified' && label ? `Classificada pela IA: ${label.label}` : HANDOFF_TITLE[reason] ?? reason;
+  await channel.postInternalNote(await teamNote(ctx, motivo, summary));
   await pipeline.emitEvent({ kind: 'handoff', reason, classification, summary, confidence });
   if (ctx.pacing) await channel.setTyping?.(false);
 }
@@ -599,9 +599,29 @@ export async function disqualify(
   const msg = label.disqualify_message ?? agent.disqualify_message;
   if (msg) await sendBubbles(ctx, [msg], null);
 
-  await channel.postInternalNote(`📋 Resumo da IA para a equipe\nMotivo: Desqualificada pela IA\nClassificação: ${label.label}${summary ? `\n${summary}` : ''}${await pendingNote(ctx)}`);
+  await channel.postInternalNote(await teamNote(ctx, `Desqualificada pela IA: ${label.label}`, summary));
   await pipeline.emitEvent({ kind: 'disqualify', classification: label.key, summary, confidence });
   if (ctx.pacing) await channel.setTyping?.(false);
+}
+
+/**
+ * Comentário final para a equipe (vai para a timeline do lead no Bitrix): motivo, resumo do caso,
+ * o que a lead respondeu em cada pergunta/documento do roteiro e o que ficou pendente.
+ */
+export async function teamNote(ctx: TurnContext, motivo: string, summary: string | null): Promise<string> {
+  const known = await ctx.store.getKnownFields();
+  const items = [...ctx.agent.required_fields, ...ctx.agent.required_documents].filter((x) => filled(known[x.key]));
+  const answers = items.length
+    ? `\n\n📝 Respostas da lead:\n${items.map((x) => `- ${x.label}: ${answerText(known[x.key])}`).join('\n')}`
+    : '';
+  return `📋 Resumo da IA para a equipe\nMotivo: ${motivo}${summary ? `\n\n${summary}` : ''}${answers}${await pendingNote(ctx)}`;
+}
+
+function answerText(v: unknown): string {
+  if (typeof v === 'boolean') return v ? 'sim' : 'não';
+  if (Array.isArray(v)) return v.map(answerText).join(', ');
+  if (v && typeof v === 'object') return JSON.stringify(v);
+  return String(v).replace(/\s+/g, ' ').trim().slice(0, 300);
 }
 
 /** Itens do roteiro que ficaram para a equipe cobrar (adiados, sem acesso, recusados). */

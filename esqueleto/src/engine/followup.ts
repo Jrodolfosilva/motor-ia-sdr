@@ -6,6 +6,7 @@
 import { fireCrm } from './crm';
 import { findTemplate } from './templates';
 import { RequiredFieldsStatus } from './rules/requiredFields';
+import { teamNote } from './runTurn';
 import type { Agent, ConversationState, FollowUpStep, TurnContext } from './types';
 
 export interface FollowupPlan {
@@ -101,4 +102,6 @@ export async function runFollowup(ctx: TurnContext, due: FollowupDue): Promise<v
   await store.saveState({ followupDone: true, followupStage: due.plan.stage });
   await pipeline.emitEvent({ kind: 'info', message: `Follow-up esgotado sem resposta · parou em ${due.plan.label}` });
   await fireCrm(ctx, 'sem_resposta', `Parou em: ${due.plan.label}`);
+  // conversa morreu sem passar para a equipe: deixa o resumo do que a lead chegou a responder
+  await channel.postInternalNote(await teamNote(ctx, `Lead parou de responder (parou em: ${due.plan.label})`, null));
 }

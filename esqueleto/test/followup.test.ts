@@ -74,5 +74,11 @@ describe('follow-up por etapa', () => {
     await runFollowup(ctx, nextFollowup(a, s.customFields, s.state, 0)!);
     expect(s.state.followupDone).toBe(true);
     expect(s.state.crmFired).toContain('sem_resposta');
+    // resumo final para a equipe com o que a lead respondeu
+    const note = s.messages.filter((m) => m.type === 'internal_note').at(-1)?.body ?? '';
+    expect(note).toContain('📋 Resumo da IA para a equipe');
+    expect(note).toContain('Lead parou de responder (parou em: Pergunta saida)');
+    expect(note).toContain('- Situação: desempregada');
+    expect(note).not.toContain('- Saída:');
   });
 });

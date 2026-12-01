@@ -58,7 +58,7 @@ export const defaultIntegration = (): IntegrationConfig => ({
   active_stages: [],
   field_map: [],
   handoff: { transfer_type: 'user', transfer_id: null, assign_user_id: null },
-  mirror_to_timeline: true,
+  mirror_to_timeline: false,
   test_phones: [],
   sendgreen_account_id: null,
   label_map: {},
