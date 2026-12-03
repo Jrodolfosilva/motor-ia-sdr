@@ -63,8 +63,8 @@ export function bitrix(webhookUrl: string, fetchImpl: typeof fetch = fetch): Bit
   let fieldsCache: { at: number; list: BitrixField[] } | null = null;
   const chatCache = new Map<string, { at: number; chatId: number }>();
 
-  async function chatsOf(type: 'LEAD' | 'CONTACT', id: string | number): Promise<number[]> {
-    const r: any = await call('imopenlines.crm.chat.get', { CRM_ENTITY_TYPE: type, CRM_ENTITY: Number(id), ACTIVE_ONLY: 'Y' });
+  async function chatsOf(type: 'LEAD' | 'CONTACT', id: string | number, activeOnly = true): Promise<number[]> {
+    const r: any = await call('imopenlines.crm.chat.get', { CRM_ENTITY_TYPE: type, CRM_ENTITY: Number(id), ACTIVE_ONLY: activeOnly ? 'Y' : 'N' });
     return (r.result ?? []).map((x: any) => Number(x.CHAT_ID)).filter((n: number) => n > 0);
   }
 
@@ -90,6 +90,11 @@ export function bitrix(webhookUrl: string, fetchImpl: typeof fetch = fetch): Bit
         }
       }
       for (const type of ['LEAD', 'CONTACT'] as const) for (const id of others[type]) ids.push(...await chatsOf(type, id));
+      // Conversa ainda na fila (nenhum SDR aceitou): o Bitrix não a conta como ativa, mas o chat já existe.
+      if (!ids.length) {
+        ids = await chatsOf('LEAD', leadId, false);
+        for (const type of ['LEAD', 'CONTACT'] as const) for (const id of others[type]) ids.push(...await chatsOf(type, id, false));
+      }
     }
     if (!ids.length) { chatCache.delete(key); return null; }
     const chatId = Math.max(...ids);
@@ -202,7 +207,8 @@ export function bitrix(webhookUrl: string, fetchImpl: typeof fetch = fetch): Bit
         const msg = (e as Error).message;
         if (/insufficient_scope|higher privileges/i.test(msg)) throw new BitrixError('webhook sem a permissão "Bate-papo e notificações (im)"');
         if (!/access|acesso|permission|canceled|não pode enviar|cannot send/i.test(msg)) throw e;
-        await call('imopenlines.session.join', { CHAT_ID: chatId });
+        // join = entra como participante; não aceita a conversa (o SDR da fila continua responsável)
+        await call('imopenlines.session.join', { CHAT_ID: chatId }).catch(() => null);
         await send();
       }
       return true;

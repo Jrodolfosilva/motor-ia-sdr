@@ -117,6 +117,30 @@ describe('Bitrix.sendToChat', () => {
     await expect(bitrix('https://x.bitrix24.com.br/rest/1/abc/', fetchImpl).sendToChat(42, 'olá')).rejects.toThrow(/\(im\)/);
   });
 
+  it('conversa na fila (nenhum SDR aceitou): acha o chat sem filtro de ativo, entra e envia', async () => {
+    const calls: string[] = [];
+    let denied = true;
+    const fetchImpl = (async (url: string, init: any) => {
+      const method = url.split('/').pop()!.replace('.json', '');
+      const body = JSON.parse(init.body);
+      calls.push(method === 'imopenlines.crm.chat.get' ? `${method}:${body.CRM_ENTITY_TYPE}:${body.ACTIVE_ONLY}` : method);
+      const ok = (result: unknown) => new Response(JSON.stringify({ result }), { status: 200 });
+      if (method === 'imopenlines.crm.chat.get') return ok(body.CRM_ENTITY_TYPE === 'LEAD' && body.ACTIVE_ONLY === 'N' ? [{ CHAT_ID: '8451' }] : []);
+      if (method === 'crm.lead.get') return ok({ ID: '42', PHONE: [] });
+      if (method === 'im.message.add' && denied) {
+        denied = false;
+        return new Response(JSON.stringify({ error: 'CANCELED', error_description: 'Você não pode enviar mensagens para o bate-papo especificado.' }), { status: 400 });
+      }
+      if (method === 'im.message.add') { expect(body.DIALOG_ID).toBe('chat8451'); return ok(1); }
+      return ok(true);
+    }) as typeof fetch;
+    expect(await bitrix('https://x.bitrix24.com.br/rest/1/abc/', fetchImpl).sendToChat(42, 'olá')).toBe(true);
+    expect(calls).toEqual([
+      'imopenlines.crm.chat.get:LEAD:Y', 'crm.lead.get', 'imopenlines.crm.chat.get:LEAD:N',
+      'im.message.add', 'imopenlines.session.join', 'im.message.add',
+    ]);
+  });
+
   it('sem chat ativo: false', async () => {
     const fetchImpl = (async () => new Response(JSON.stringify({ result: [] }), { status: 200 })) as unknown as typeof fetch;
     expect(await bitrix('https://x.bitrix24.com.br/rest/1/abc/', fetchImpl).sendToChat(42, 'olá')).toBe(false);
