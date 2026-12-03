@@ -37,7 +37,10 @@ export interface RuntimeDeps {
   transcribe(audio: Buffer, mime: string): Promise<{ text: string | null; seconds?: number | null; model?: string }>;
 }
 
-const OPENING_FALLBACK_LINE = '[Template de abertura enviado pela automação do CRM]';
+/** O Fale Fácil posta a mídia no chat do Bitrix uns segundos depois do webhook: tenta algumas vezes. */
+const MEDIA_CHAT_TRIES = 5;
+const MEDIA_CHAT_WAIT_MS = Number(process.env.MEDIA_CHAT_WAIT_MS ?? 3000);
+const OPENING_FALLBACK_LINE ='[Template de abertura enviado pela automação do CRM]';
 const reportResetKey = (kitKey: string) => `report:reset:${kitKey}`;
 export const TEAM_HANDLING_NOTE = '👤 IA não respondeu: card fora de ATENDIMENTO IA (equipe atendendo).';
 
@@ -181,9 +184,22 @@ export function createRuntime(deps: RuntimeDeps) {
   }
 
   /** Mensagem da lead → registro na Session (arquivo baixado/transcrito quando o link vem no webhook). */
-  async function appendInbound(s: Session, kitKey: string, msg: InboundMessage): Promise<SimMessage> {
+  async function appendInbound(
+    s: Session, kitKey: string, msg: InboundMessage, chatUrl?: () => Promise<string | null>,
+  ): Promise<SimMessage> {
     const base: Partial<StoredMessage> = { externalId: msg.id || null };
-    const url = msg.media?.url;
+    /** Baixa pelo link do webhook; sem link (ou falhou), pelo link que o Fale Fácil postou no chat do Bitrix. */
+    const fetchMedia = async (fallbackMime: string) => {
+      const direct = msg.media?.url ? await storeMedia(kitKey, msg.media.url, fallbackMime) : null;
+      if (direct || !chatUrl) return direct;
+      for (let i = 0; i < MEDIA_CHAT_TRIES; i++) {
+        const u = await chatUrl().catch((e) => { console.warn(`[integração ${kitKey}] mídia no chat do Bitrix: ${(e as Error).message}`); return null; });
+        if (u) return storeMedia(kitKey, u, fallbackMime);
+        if (i < MEDIA_CHAT_TRIES - 1) await new Promise((r) => setTimeout(r, MEDIA_CHAT_WAIT_MS));
+      }
+      console.warn(`[integração ${kitKey}] mídia ${msg.type} não achada no chat do Bitrix (${msg.id})`);
+      return null;
+    };
     const push = (m: Partial<SimMessage>) => {
       const full = { direction: 'inbound', role: 'user', createdAt: new Date().toISOString(), body: '', ...base, ...m, id: String(++s.seq).padStart(8, '0') } as SimMessage;
       s.messages.push(full);
@@ -191,7 +207,7 @@ export function createRuntime(deps: RuntimeDeps) {
     };
     if (msg.type === 'text') return push({ type: 'text', body: msg.text });
     if (msg.type === 'audio') {
-      const f = url ? await storeMedia(kitKey, url, msg.media?.mime ?? 'audio/ogg') : null;
+      const f = await fetchMedia(msg.media?.mime ?? 'audio/ogg');
       const m = push({ type: 'audio', mediaPath: f?.path ?? null });
       if (f) {
         const t = await deps.transcribe(f.data, f.mime);
@@ -201,7 +217,7 @@ export function createRuntime(deps: RuntimeDeps) {
       return m;
     }
     if (msg.type === 'image' || msg.type === 'document' || msg.type === 'video') {
-      const f = url ? await storeMedia(kitKey, url, msg.media?.mime ?? 'application/octet-stream') : null;
+      const f = await fetchMedia(msg.media?.mime ?? 'application/octet-stream');
       const type = msg.type === 'document' && f && !/pdf/.test(f.mime) && f.mime.startsWith('image/') ? 'image' : msg.type;
       const m = push({ type, body: msg.text, mediaPath: f?.path ?? null }) as SimMessage & { fileName?: string };
       if (msg.media?.filename) m.fileName = msg.media.filename;
@@ -235,6 +251,7 @@ export function createRuntime(deps: RuntimeDeps) {
     await withLock(`${kitKey}:${phone}`, async () => {
       let s = await deps.sessions.get(liveSessionId(kitKey, phone));
       let opened = false;
+      let chatUrl: (() => Promise<string | null>) | undefined;
       if (sg) {
         if (!s) {
           s = await newSendgreenSession(kitKey, cfg, sg.contact, phone, sg.provider);
@@ -259,8 +276,10 @@ export function createRuntime(deps: RuntimeDeps) {
           }
         }
         if (s.live?.leadId) await openIaStage(clients.bx, cfg, s.live.leadId);
+        const leadId = s.live?.leadId;
+        if (leadId && msg.media && msg.id) chatUrl = () => clients.bx.mediaUrlInChat(leadId, msg.id);
       }
-      const m = await appendInbound(s, kitKey, msg);
+      const m = await appendInbound(s, kitKey, msg, chatUrl);
       const ctx = await liveContext(s, await deps.baseContext(s));
       if (s.state.status !== 'active') { await deps.afterSend(s); return; } // equipe atendendo
       // card fora de ATENDIMENTO IA = a equipe assumiu: a IA não responde e não marca "+IA atendendo"

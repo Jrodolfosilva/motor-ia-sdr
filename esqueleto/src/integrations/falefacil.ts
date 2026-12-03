@@ -85,6 +85,10 @@ function findUrl(o: any, depth = 0): string | null {
 const rootFileUrl = (p: any): string | null =>
   typeof p?.file_url === 'string' && /^https?:\/\//.test(p.file_url) ? p.file_url : null;
 
+/** Link da Meta (lookaside.fbsbx.com / graph.facebook.com): só abre com o token da Meta, que é do Fale Fácil (dava 401). */
+const isMetaUrl = (u: string | null): boolean => !!u && /(^https?:\/\/)([^/]*\.)?(fbsbx\.com|facebook\.com|fbcdn\.net|whatsapp\.net)\//i.test(u);
+const usable = (u: string | null): string | null => (u && !isMetaUrl(u) ? u : null);
+
 /**
  * Payload do webhook → mensagem normalizada. Aceita o formato Meta ({ message, contact }), o formato
  * WAPI ({ event: { Info, Message } }) e o já normalizado do node n8n ({ from, text, messageType }).
@@ -103,7 +107,7 @@ export function normalizeWebhook(p: any): InboundMessage | null {
     return {
       id: String(m.id ?? ''), from: String(m.from), name: p.contact?.profile?.name ?? null,
       fromMe: false, isGroup: false, type: type === 'sticker' ? 'sticker' : type, text: String(text),
-      media: media ? { id: media.id ?? null, url: findUrl(media) ?? rootFileUrl(p) ?? findUrl(p.media) ?? null, mime: media.mime_type ?? null, filename: media.filename ?? null } : null,
+      media: media ? { id: media.id ?? null, url: rootFileUrl(p) ?? usable(findUrl(media)) ?? usable(findUrl(p.media)) ?? null, mime: media.mime_type ?? null, filename: media.filename ?? null } : null,
     };
   }
 
@@ -122,7 +126,7 @@ export function normalizeWebhook(p: any): InboundMessage | null {
       fromMe: !!info.IsFromMe, isGroup: !!info.IsGroup || jid.endsWith('@g.us'),
       type: key ? kinds[key] : msg.conversation || msg.extendedTextMessage ? 'text' : 'other',
       text: String(msg.conversation ?? msg.extendedTextMessage?.text ?? media?.caption ?? ''),
-      media: media ? { url: findUrl(media) ?? rootFileUrl(p), mime: media.mimetype ?? null, filename: media.fileName ?? null } : null,
+      media: media ? { url: rootFileUrl(p) ?? usable(findUrl(media)), mime: media.mimetype ?? null, filename: media.fileName ?? null } : null,
     };
   }
 

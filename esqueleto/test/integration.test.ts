@@ -5,7 +5,7 @@ import { runFollowup, type FollowupDue } from '../src/engine/followup';
 import { buildSimulatorContext, createSession } from '../src/adapters/simulator';
 import { canonicalPhone, phoneVariants } from '../src/integrations/phone';
 import { normalizeWebhook } from '../src/integrations/falefacil';
-import { leadValue, normalizeWebhookUrl, toBitrixValue } from '../src/integrations/bitrix';
+import { leadValue, mediaUrlOf, normalizeWebhookUrl, toBitrixValue } from '../src/integrations/bitrix';
 import { kitStageFor, leadKnownFields } from '../src/integrations/live';
 import { defaultIntegration } from '../src/integrations/types';
 
@@ -52,6 +52,27 @@ describe('webhook do Fale Fácil', () => {
     expect(meta?.media?.url).toBe('https://ff/f.jpg');
     const wapi = normalizeWebhook({ event: { Info: { Chat: '5545@s.whatsapp.net', ID: 'A' }, Message: { imageMessage: { mimetype: 'image/jpeg' } } }, file_url: 'https://ff/g.jpg' });
     expect(wapi?.media?.url).toBe('https://ff/g.jpg');
+  });
+
+  it('link da Meta (lookaside, pede token → 401) não serve: file_url ganha; sem ele, sem link', () => {
+    const meta = 'https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1';
+    const a = normalizeWebhook({ message: { from: '55', id: 'w', type: 'audio', audio: { id: 'm', url: meta } }, file_url: 'https://media.falefacilchat.com.br/a.ogg' });
+    expect(a?.media?.url).toBe('https://media.falefacilchat.com.br/a.ogg');
+    const b = normalizeWebhook({ message: { from: '55', id: 'w', type: 'audio', audio: { id: 'm', url: meta } } });
+    expect(b?.media?.url).toBeNull();
+  });
+});
+
+describe('mídia no chat do Bitrix', () => {
+  it('acha o link do Fale Fácil pela wamid (CONNECTOR_MID)', () => {
+    const msgs = [
+      { params: { CONNECTOR_MID: ['wamid.OUTRA'] }, text: '[URL]https://media.falefacilchat.com.br/x.ogg[/URL]' },
+      { params: { CONNECTOR_MID: ['wamid.ABC'] }, text: '↩️ Respondendo a uma mensagem:\n\nSim\n[URL]https://media.falefacilchat.com.br/cce6.ogg[/URL]' },
+      { params: { CONNECTOR_MID: ['wamid.ANUNCIO'] }, text: 'Olá!\n🔗 [URL]https://www.instagram.com/p/1[/URL]' },
+    ];
+    expect(mediaUrlOf(msgs, 'wamid.ABC')).toBe('https://media.falefacilchat.com.br/cce6.ogg');
+    expect(mediaUrlOf(msgs, 'wamid.ANUNCIO')).toBeNull();
+    expect(mediaUrlOf(msgs, 'wamid.NADA')).toBeNull();
   });
 });
 

@@ -41,6 +41,11 @@ export interface Bitrix {
    * webhook. false = o lead não tem chat ativo (quem chama envia por outro caminho).
    */
   sendToChat(leadId: string | number, text: string): Promise<boolean>;
+  /**
+   * Link do arquivo (áudio/imagem/doc) que o conector postou no chat do lead para a mensagem `wamid`
+   * (params.CONNECTOR_MID). O Fale Fácil põe ali um link público (media.falefacilchat.com.br). null = não achou.
+   */
+  mediaUrlInChat(leadId: string | number, wamid: string): Promise<string | null>;
   /** Leads criados a partir de `since` (mais novos primeiro, até `max`). */
   recentLeads(since: Date, max?: number): Promise<Record<string, any>[]>;
 }
@@ -213,6 +218,12 @@ export function bitrix(webhookUrl: string, fetchImpl: typeof fetch = fetch): Bit
       }
       return true;
     },
+    async mediaUrlInChat(leadId, wamid) {
+      const chatId = await activeChat(leadId);
+      if (!chatId) return null;
+      const r: any = await call('im.dialog.messages.get', { DIALOG_ID: `chat${chatId}`, LIMIT: 50 });
+      return mediaUrlOf(r.result?.messages ?? [], wamid);
+    },
     async recentLeads(since, max = 500) {
       return all('crm.lead.list', {
         filter: { '>=DATE_CREATE': since.toISOString().replace(/\.\d{3}Z$/, '+00:00') }, order: { DATE_CREATE: 'DESC' },
@@ -220,6 +231,15 @@ export function bitrix(webhookUrl: string, fetchImpl: typeof fetch = fetch): Bit
       }, max);
     },
   };
+}
+
+/** Link de arquivo na mensagem do chat cujo CONNECTOR_MID é `wamid` (o do Fale Fácil primeiro). */
+export function mediaUrlOf(messages: any[], wamid: string): string | null {
+  const m = messages.find((x) => [x.params?.CONNECTOR_MID ?? []].flat().map(String).includes(wamid));
+  if (!m) return null;
+  const urls = [...String(m.text ?? '').matchAll(/\[URL(?:=([^\]]+))?\]([^[]*)\[\/URL\]|(https?:\/\/[^\s[\]]+)/gi)]
+    .map((x) => (x[1] || x[2] || x[3] || '').trim()).filter((u) => /^https?:\/\//.test(u));
+  return urls.find((u) => /falefacilchat\.com\.br/i.test(u)) ?? null;
 }
 
 // ---------- Humano no chat ----------
