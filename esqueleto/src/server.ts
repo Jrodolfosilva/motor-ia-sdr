@@ -47,7 +47,8 @@ function kitToAgent(raw: Record<string, any>, apiKey: string): Agent {
     guardrails: a.guardrails ?? null,
     crm: a.crm ?? null,
     greeting_example: a.greeting_example, consent_message: a.consent_message,
-    required_fields: a.required_fields ?? [], required_documents: a.required_documents ?? [],
+    required_fields: a.required_fields ?? [], // documentos desligados no painel: a config fica guardada, mas o roteiro termina nas perguntas
+    required_documents: a.documents_enabled === false ? [] : a.required_documents ?? [],
     classification_labels: a.classification_labels ?? [],
     handoff_message: a.handoff_message, disqualify_message: a.disqualify_message, fallback_message: a.fallback_message, fallback_action: a.fallback_action ?? 'message',
     handoff_keywords: a.handoff_keywords ?? [], max_turns: a.max_turns ?? 20, debounce_seconds: a.debounce_seconds ?? 8,

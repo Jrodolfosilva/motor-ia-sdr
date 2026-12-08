@@ -353,6 +353,8 @@ export interface KitFile {
     debounce_seconds: number;
     required_fields: RequiredField[];
     required_documents?: RequiredDocument[];
+    /** false = etapa de documentos desligada (lista guardada; a IA não pede nada e passa ao fechar as perguntas). */
+    documents_enabled?: boolean;
     classification_labels: ClassificationLabel[];
     followup_steps?: FollowUpStep[];
     followup_confirmation?: FollowUpStep[] | null;

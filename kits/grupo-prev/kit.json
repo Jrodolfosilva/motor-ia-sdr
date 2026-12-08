@@ -261,7 +261,7 @@
     },
     "fallback_message": "Só um instante, tive uma instabilidade aqui - já te respondo 🙏🏼",
     "fallback_action": "handoff",
-    "handoff_message": "Perfeito, recebi tudo o que eu precisava 💛 Agora {atendente} da nossa equipe segue com você na próxima etapa (dados finais e contrato). Lembrando: honorário só se o benefício for concedido.",
+    "handoff_message": null,
     "disqualify_message": null,
     "handoff_keywords": [
       "falar com atendente",
@@ -725,7 +725,7 @@
           ]
         },
         "classificado:elegivel_urgente": {
-          "move_to": "pre_qualificado",
+          "move_to": "em_atendimento",
           "add_labels": [
             "pronto_equipe",
             "urgente"
@@ -735,7 +735,7 @@
           ]
         },
         "classificado:elegivel": {
-          "move_to": "pre_qualificado",
+          "move_to": "em_atendimento",
           "add_labels": [
             "pronto_equipe"
           ],
@@ -750,7 +750,7 @@
           "remove_labels": [
             "ia_atendendo"
           ],
-          "move_to": "pre_qualificado"
+          "move_to": "em_atendimento"
         },
         "classificado:empregada": {
           "move_to": "sem_direito",
@@ -786,10 +786,10 @@
           "remove_labels": [
             "ia_atendendo"
           ],
-          "move_to": "pre_qualificado"
+          "move_to": "em_atendimento"
         },
         "classificado:elegivel_seguro": {
-          "move_to": "pre_qualificado",
+          "move_to": "em_atendimento",
           "add_labels": [
             "pronto_equipe"
           ],
@@ -798,7 +798,7 @@
           ]
         },
         "classificado:mae_de_guia": {
-          "move_to": "pre_qualificado",
+          "move_to": "em_atendimento",
           "add_labels": [
             "pronto_equipe",
             "mae_de_guia"
@@ -875,6 +875,7 @@
       "intro": "Pode confirmar se os dados estão corretos?",
       "outro": null
     },
-    "system_prompt_file": "system-prompt.md"
+    "system_prompt_file": "system-prompt.md",
+    "documents_enabled": false
   }
 }

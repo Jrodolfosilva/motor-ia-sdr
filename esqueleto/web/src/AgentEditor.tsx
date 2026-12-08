@@ -642,6 +642,19 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
                 Arquivos que o lead envia para comprovar os dados. Cada documento diz o tipo aceito, o que serve, onde conseguir e quais perguntas ele comprova
                 (documento recebido dispensa confirmar a pergunta por texto).
               </p>
+              <label className="f f-check">
+                <input
+                  type="checkbox"
+                  checked={a.documents_enabled !== false}
+                  onChange={(e) => setAgent({ documents_enabled: e.target.checked })}
+                /> Pedir documentos
+              </label>
+              {a.documents_enabled === false && (
+                <p className="muted">
+                  Etapa desligada: a IA não pede documentos e passa para a equipe assim que as perguntas fecham.
+                  A lista abaixo fica guardada para quando religar.
+                </p>
+              )}
               {docs.map((d, i) => {
                 const upd = (patch: Partial<RequiredDocument>) => {
                   const list = [...docs];
