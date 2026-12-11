@@ -28,6 +28,11 @@ export interface Bitrix {
   findLeadByPhone(phone: string): Promise<string | null>;
   updateLead(id: string | number, fields: Record<string, unknown>): Promise<void>;
   comment(leadId: string | number, text: string): Promise<void>;
+  /**
+   * Avisa o responsável atual do lead no sino do Bitrix (com link para o lead). Necessário porque o que a IA
+   * faz pela API não gera aviso nativo. Precisa do escopo "im" no webhook.
+   */
+  notifyResponsible(leadId: string | number, text: string): Promise<void>;
   /** A automação do Fale Fácil (robô) já mandou WhatsApp para este lead? */
   sentByAutomation(leadId: string | number): Promise<boolean>;
   /**
@@ -185,6 +190,16 @@ export function bitrix(webhookUrl: string, fetchImpl: typeof fetch = fetch): Bit
     async comment(leadId, text) {
       await call('crm.timeline.comment.add', { fields: { ENTITY_ID: Number(leadId), ENTITY_TYPE: 'lead', COMMENT: text.slice(0, 8000) } });
     },
+    async notifyResponsible(leadId, text) {
+      const lead: any = (await call('crm.lead.get', { id: leadId })).result ?? {};
+      const userId = Number(lead.ASSIGNED_BY_ID);
+      if (!(userId > 0)) throw new BitrixError('lead sem responsável');
+      const name = plain([lead.NAME, lead.LAST_NAME].filter(Boolean).join(' ') || lead.TITLE || '') || `Lead ${leadId}`;
+      const r: any = await call('im.notify.system.add', {
+        USER_ID: userId, MESSAGE: `${plain(text)}\n[URL=${portal}/crm/lead/details/${leadId}/]${name} (#${leadId})[/URL]`,
+      });
+      if (!r.result) throw new BitrixError(`responsável #${userId} não recebeu o aviso (usuário inativo?)`);
+    },
     async sentByAutomation(leadId) {
       const r: any = await call('crm.activity.list', {
         filter: { OWNER_TYPE_ID: 1, OWNER_ID: leadId, PROVIDER_ID: 'CONFIGURABLE_REST_APP' }, select: ['ID', 'SUBJECT'],
@@ -232,6 +247,9 @@ export function bitrix(webhookUrl: string, fetchImpl: typeof fetch = fetch): Bit
     },
   };
 }
+
+/** Texto sem BB code (a mensagem da lead não pode virar link/formatação no aviso). */
+const plain = (s: string) => s.replace(/\[/g, '(').replace(/\]/g, ')').trim();
 
 /** Link de arquivo na mensagem do chat cujo CONNECTOR_MID é `wamid` (o do Fale Fácil primeiro). */
 export function mediaUrlOf(messages: any[], wamid: string): string | null {

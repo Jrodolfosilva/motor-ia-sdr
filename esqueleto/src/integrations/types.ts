@@ -39,6 +39,11 @@ export interface IntegrationConfig {
     /** Trocar o responsável do lead ao passar para a equipe. */
     assign_user_id: string | null;
   };
+  /**
+   * Avisar o responsável do lead no sino do Bitrix: conversa começou, IA moveu o card, IA passou para a equipe
+   * e lead escreveu com a equipe atendendo.
+   */
+  notify_responsible: boolean;
   /** Copiar as mensagens da IA na timeline do lead (a API oficial não replica no chat do Bitrix). */
   mirror_to_timeline: boolean;
   /**
@@ -65,6 +70,7 @@ export const defaultIntegration = (): IntegrationConfig => ({
   active_stages: [],
   field_map: [],
   handoff: { transfer_type: 'user', transfer_id: null, assign_user_id: null },
+  notify_responsible: true,
   mirror_to_timeline: false,
   send_via: 'falefacil',
   test_phones: [],

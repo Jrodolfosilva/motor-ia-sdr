@@ -87,6 +87,12 @@ export function buildLiveContext(
     }
   };
 
+  const notify = async (text: string) => {
+    if (leadId && cfg.notify_responsible) await crmSafe('avisar responsável', () => bx.notifyResponsible(leadId, text));
+  };
+  // passou para a equipe: um aviso só (a mudança de etapa que vem junto não avisa de novo)
+  let handedOff = false;
+
   const channel: ChannelPort = {
     async sendText(text) {
       // 'bitrix': escreve no chat do Canal Aberto (fica no "Abrir conversa"); sem chat ativo ou erro, vai pela API
@@ -165,6 +171,8 @@ export function buildLiveContext(
       await base.pipeline.moveToHandoff(note);
       const h = cfg.handoff;
       if (leadId && h.assign_user_id) await crmSafe('responsável', () => bx.updateLead(leadId, { ASSIGNED_BY_ID: h.assign_user_id }));
+      handedOff = true;
+      await notify(`🔔 A IA passou este lead para você. Continue o atendimento.${note ? `\n${note.slice(0, 500)}` : ''}`);
       if (h.transfer_id) {
         try { await ff.transferChat(to, h.transfer_id, h.transfer_type); } catch (e) {
           await base.pipeline.emitEvent({ kind: 'info', message: `⚠️ Fale Fácil (transferir chat): ${(e as Error).message.slice(0, 200)}` });
@@ -184,6 +192,7 @@ export function buildLiveContext(
       }
       await bx.updateLead(leadId, { STATUS_ID: crmStage });
       await crmSafe('nota', () => bx.comment(leadId, `📌 IA moveu o card para "${stageName(stageId)}"${note ? `\n${note}` : ''}`));
+      if (!handedOff) await notify(`📌 A IA moveu o card para "${stageName(stageId)}".`);
     },
     async addLabels(ids) {
       await base.pipeline.addLabels?.(ids);

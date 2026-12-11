@@ -327,6 +327,11 @@ export default function IntegrationEditor({ agentKey, value, templates, openingI
         </label>
       </div>
 
+      <label className="f f-check">
+        <input type="checkbox" checked={cfg.notify_responsible ?? true} onChange={(e) => set({ notify_responsible: e.target.checked })} />
+        Avisar o responsável do lead no sino do Bitrix: conversa começou, IA moveu o card, IA passou para a equipe e lead escreveu com a equipe atendendo.
+      </label>
+
       <h4>Campos do lead ↔ dados do atendimento</h4>
       <p className="muted">
         Leitura: o que o formulário gravou no lead vira dado conhecido (a IA confirma em vez de perguntar). Nome vem de Nome/Sobrenome.

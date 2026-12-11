@@ -56,21 +56,26 @@ function rememberBase(req: express.Request) {
 
 /**
  * Lead respondeu o template (ainda em NEW ou TEMPLATE ENVIADO): move para "Atendimento IA", a única
- * etapa em que a IA responde (active_stages). Falha aqui não derruba a mensagem: a IA só age se a etapa estiver certa.
+ * etapa em que a IA responde (active_stages). true = moveu. Falha aqui não derruba a mensagem: a IA só age se a etapa estiver certa.
  */
-async function openIaStage(bx: Bitrix, cfg: IntegrationConfig, leadId: string): Promise<void> {
+async function openIaStage(bx: Bitrix, cfg: IntegrationConfig, leadId: string): Promise<boolean> {
   const ia = cfg.stage_map.ia_atendimento;
-  if (!ia) return;
+  if (!ia) return false;
   const waiting = [cfg.stage_map.indeterminado, cfg.stage_map.template_enviado].filter(Boolean);
   try {
     const lead = await bx.getLead(leadId);
-    if (!lead || !waiting.includes(String(lead.STATUS_ID))) return;
+    if (!lead || !waiting.includes(String(lead.STATUS_ID))) return false;
     await bx.updateLead(leadId, { STATUS_ID: ia });
     await bx.comment(leadId, '📌 IA: lead respondeu o template, card movido para "Atendimento IA".').catch(() => {});
+    return true;
   } catch (e) {
     console.error(`[integração] lead ${leadId}: não moveu para Atendimento IA`, e);
+    return false;
   }
 }
+
+/** Intervalo mínimo entre avisos "lead escreveu" da mesma conversa. */
+const TEAM_NOTIFY_EVERY_S = 5 * 60;
 
 export function createRuntime(deps: RuntimeDeps) {
   const router = express.Router();
@@ -251,6 +256,9 @@ export function createRuntime(deps: RuntimeDeps) {
     await withLock(`${kitKey}:${phone}`, async () => {
       let s = await deps.sessions.get(liveSessionId(kitKey, phone));
       let opened = false;
+      let movedToIa = false;
+      /** Aviso no sino do Bitrix para o responsável (só Fale Fácil + Bitrix). */
+      let notify: ((text: string) => Promise<void>) | undefined;
       let chatUrl: (() => Promise<string | null>) | undefined;
       if (sg) {
         if (!s) {
@@ -275,20 +283,33 @@ export function createRuntime(deps: RuntimeDeps) {
             await base.store.saveState({ openedByTemplate: true });
           }
         }
-        if (s.live?.leadId) await openIaStage(clients.bx, cfg, s.live.leadId);
+        if (s.live?.leadId) movedToIa = await openIaStage(clients.bx, cfg, s.live.leadId);
         const leadId = s.live?.leadId;
+        if (leadId && cfg.notify_responsible) notify = (text) => clients.bx.notifyResponsible(leadId, text);
         if (leadId && msg.media && msg.id) chatUrl = () => clients.bx.mediaUrlInChat(leadId, msg.id);
       }
       const m = await appendInbound(s, kitKey, msg, chatUrl);
       const ctx = await liveContext(s, await deps.baseContext(s));
-      if (s.state.status !== 'active') { await deps.afterSend(s); return; } // equipe atendendo
+      const avisar = async (text: string) => {
+        await notify?.(text).catch((e) => ctx.pipeline.emitEvent({ kind: 'info', message: `⚠️ Bitrix (avisar responsável): ${(e as Error).message.slice(0, 200)}` }));
+      };
+      /** Lead escreveu e a IA não vai responder: avisa o responsável (no máximo 1 aviso a cada 5 min por conversa). */
+      const avisarEquipe = async () => {
+        if (!notify || m.type === 'reaction') return;
+        if (!(await redis.set(`bx:notify:${kitKey}:${phone}`, '1', 'EX', TEAM_NOTIFY_EVERY_S, 'NX'))) return;
+        const said = (m.body || m.transcript || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+        await avisar(`💬 O lead mandou mensagem e aguarda a equipe${said ? `: "${said}"` : ' (arquivo, áudio ou figurinha).'}`);
+      };
+      if (s.state.status !== 'active') { await avisarEquipe(); await deps.afterSend(s); return; } // equipe atendendo
       // card fora de ATENDIMENTO IA = a equipe assumiu: a IA não responde e não marca "+IA atendendo"
       if (!(await ctx.pipeline.isInOnboarding())) {
         await noteTeamHandling(s, ctx);
+        await avisarEquipe();
         await deps.afterSend(s);
         return;
       }
       if (opened && s.state.openedByTemplate) await fireCrm(ctx, 'atendimento_iniciado');
+      if (opened || movedToIa) await avisar('🤖 O lead respondeu no WhatsApp e a IA começou o atendimento.');
       const decision = await intake(ctx, m, true);
       await deps.afterSend(s);
       if (decision === 'schedule') deps.scheduleTurn(s, Math.max(1, agent.debounce_seconds) * 1000);
