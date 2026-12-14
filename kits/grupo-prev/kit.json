@@ -189,6 +189,34 @@
       ],
       "variants": [
         {
+          "label": "Mãe de guia (nunca registrada)",
+          "when": [
+            {
+              "field": "data_saida_ctps",
+              "operator": "contains_any",
+              "value": [
+                "nunca"
+              ]
+            },
+            {
+              "field": "data_parto",
+              "operator": "present"
+            }
+          ],
+          "messages": [
+            {
+              "kind": "text",
+              "enabled": true,
+              "text": "Deixa eu te explicar o seu caso 😊 O salário-maternidade depende de ter contribuição ao INSS antes do bebê nascer - e como você não teve carteira assinada, o caminho é pela contribuição."
+            },
+            {
+              "kind": "text",
+              "enabled": true,
+              "text": "E fica tranquila, dá pra resolver: pela regra atual do INSS, fazendo *1 contribuição* antes do bebê nascer você passa a ter direito ao benefício. A guia é de *R$ 178,31* e, dando tudo certo, o benefício fica em média *R$ 6.200* 🙏🏼 Nossa equipe te orienta certinho sobre a guia e a data de pagamento."
+            }
+          ]
+        },
+        {
           "label": "Mãe de guia (sem seguro-desemprego)",
           "when": [
             {
@@ -573,6 +601,25 @@
         ]
       },
       {
+        "key": "mae_de_guia_sem_registro",
+        "label": "Mãe de guia (nunca registrada)",
+        "outcome": "qualify",
+        "description": "Gestante que nunca trabalhou de carteira assinada (pode ou não já ter contribuído): paga 1 contribuição ao INSS antes do parto. Closer orienta a guia.",
+        "rules": [
+          {
+            "field": "data_saida_ctps",
+            "operator": "contains_any",
+            "value": [
+              "nunca"
+            ]
+          },
+          {
+            "field": "data_parto",
+            "operator": "present"
+          }
+        ]
+      },
+      {
         "key": "triagem_incompleta",
         "label": "Análise da equipe",
         "description": "Bebê já nasceu e a saída do emprego foi 12+ meses antes do nascimento (fora do prazo, sem guia possível), informação contraditória ou situação incomum. A equipe decide.",
@@ -589,7 +636,7 @@
       {
         "key": "inelegivel",
         "label": "Inelegível",
-        "description": "Nunca trabalhou registrada e nunca contribuiu para o INSS de nenhuma forma.",
+        "description": "Bebê já nasceu, nunca trabalhou registrada e nunca contribuiu para o INSS de nenhuma forma. Gestante nunca vai para cá: é mãe de guia.",
         "outcome": "disqualify",
         "disqualify_message": "Pelo que você me contou, hoje não encontrei um caminho para o benefício - ele depende de ter trabalhado registrada ou contribuído para o INSS. Se isso mudar, pode me chamar aqui que eu te ajudo, combinado? 🩷",
         "rules": [
@@ -612,6 +659,11 @@
               "registrada hoje",
               "empregada registrada"
             ]
+          },
+          {
+            "field": "data_parto",
+            "operator": "months_since_gte",
+            "value": 0
           }
         ]
       }
@@ -798,6 +850,16 @@
           ]
         },
         "classificado:mae_de_guia": {
+          "move_to": "em_atendimento",
+          "add_labels": [
+            "pronto_equipe",
+            "mae_de_guia"
+          ],
+          "remove_labels": [
+            "ia_atendendo"
+          ]
+        },
+        "classificado:mae_de_guia_sem_registro": {
           "move_to": "em_atendimento",
           "add_labels": [
             "pronto_equipe",
