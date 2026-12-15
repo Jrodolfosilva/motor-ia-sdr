@@ -33,6 +33,7 @@ import { usersRouter } from './auth/users';
 import { openingTemplate, openWithTemplate } from './engine/templates';
 import { createRuntime } from './integrations/runtime';
 import { deleteSecrets } from './integrations/secrets';
+import { integrationOf } from './integrations/types';
 
 function kitToAgent(raw: Record<string, any>, apiKey: string): Agent {
   const a = raw.agent;
@@ -492,9 +493,16 @@ async function fireFollowup(s: Session, force = false): Promise<boolean> {
   if (t.running || t.timer) return false; // a lead acabou de escrever: o turno cuida
   const since = silentSince(s);
   if (since == null) return false;
-  const { agent } = await agentFor(s.agentId);
+  const { raw, agent } = await agentFor(s.agentId);
   const due = nextFollowup(agent, s.customFields, s.state, since, FOLLOWUP_MINUTE_MS);
   if (!due || (!force && due.dueAt > Date.now())) return false;
+  // conversa real com a integração desligada: nada sai. Descarta o follow-up (a varredura não volta nele);
+  // religada, a próxima resposta da IA agenda de novo.
+  if (s.live && !integrationOf(raw)?.enabled) {
+    s.followupNext = null;
+    publish(s);
+    return true;
+  }
   t.running = true;
   let teamHandling = false;
   try {
