@@ -530,4 +530,9 @@ export interface TurnContext {
   now?: Date;
   /** Relógio para o ritmo dos balões. Ausente = envia sem pausa (testes). */
   pacing?: { sleep(ms: number): Promise<void> };
+  /**
+   * Conversa real: a IA falhou (erro na API do modelo). true = a integração já tratou (passou o lead para a
+   * equipe e avisou); o turno só para. false/ausente = segue o fallback do agente (handoff ou mensagem).
+   */
+  onFailure?(why: string): Promise<boolean>;
 }

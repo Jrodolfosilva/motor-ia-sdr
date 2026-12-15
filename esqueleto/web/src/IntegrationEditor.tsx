@@ -93,9 +93,19 @@ export default function IntegrationEditor({ agentKey, value, templates, openingI
     try { await fn(); } catch (e) { setErr((e as Error).message); } finally { setBusy(''); }
   };
 
+  const [agents, setAgents] = useState<{ key: string; name: string }[]>([]);
+  const [alertMsg, setAlertMsg] = useState<string | null>(null);
+
   useEffect(() => {
     api.integration(agentKey).then(setInfo).catch((e) => setErr(e.message));
+    api.listAgents().then((r) => setAgents(r.agents.filter((a) => a.key !== agentKey))).catch(() => {});
   }, [agentKey]);
+
+  const testAlert = () => run('alert', async () => {
+    setAlertMsg(null);
+    const r = await api.alertTest(agentKey);
+    setAlertMsg(`Enviado para ${r.sent} número(s).${r.error ? ` Falhou em algum: ${r.error}` : ''}`);
+  });
 
   const saveSecret = (k: 'falefacil_api_key' | 'falefacil_webhook_token' | 'bitrix_webhook_url') => async (v: string) => {
     await run('secret', async () => setInfo(await api.saveSecrets(agentKey, { [k]: v })));
@@ -153,6 +163,31 @@ export default function IntegrationEditor({ agentKey, value, templates, openingI
           <span>Só atender estes telefones (teste) - um por linha. Vazio = todos os leads.</span>
           <textarea rows={2} value={cfg.test_phones.join('\n')} placeholder="5511999990000" onChange={(e) => set({ test_phones: e.target.value.split('\n').map((x) => x.trim()).filter(Boolean) })} />
         </label>
+      </div>
+
+      <div className="fu-box">
+        <strong>Alerta de erro no WhatsApp da equipe</strong>
+        <p className="muted" style={{ margin: '4px 0 0' }}>
+          Se a IA der erro numa conversa, ela sai da conversa, o card vai de ATENDIMENTO IA para EM ATENDIMENTO e estes números recebem um aviso.
+          Ao desligar o atendimento real, todos os cards de ATENDIMENTO IA vão para EM ATENDIMENTO (e quem escrever com a IA desligada também).
+        </p>
+        <label className="f">
+          <span>Telefones que recebem o alerta (com DDI) - um por linha</span>
+          <textarea rows={2} value={(cfg.alert_phones ?? []).join('\n')} placeholder="5581999990000" onChange={(e) => set({ alert_phones: e.target.value.split('\n').map((x) => x.trim()).filter(Boolean) })} />
+        </label>
+        <label className="f">
+          <span>Enviar pelo número do agente (canal Sendgreen)</span>
+          <select value={cfg.alert_sender_agent ?? ''} onChange={(e) => set({ alert_sender_agent: e.target.value || null })}>
+            <option value="">- escolha -</option>
+            {agents.map((a) => <option key={a.key} value={a.key}>{a.name} ({a.key})</option>)}
+          </select>
+          <small>Texto livre pelo Sendgreen (sem template). O número oficial do Fale Fácil só manda texto livre dentro da janela de 24 h.</small>
+        </label>
+        <button type="button" className="btn small" disabled={busy === 'alert'} onClick={testAlert}>
+          {busy === 'alert' ? 'Enviando…' : 'Mandar alerta de teste'}
+        </button>
+        <small className="muted"> Salve o agente antes de testar.</small>
+        {alertMsg && <div className="alert success" style={{ marginTop: 8 }}>{alertMsg}</div>}
       </div>
 
       {cfg.channel === 'sendgreen' ? (

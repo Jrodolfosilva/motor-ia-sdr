@@ -125,6 +125,26 @@ describe('runTurn', () => {
     expect(s.state.crmFired).toContain('falha_ia');
   });
 
+  it('erro do provider em conversa real: onFailure trata e o fallback não roda', async () => {
+    const s = createSession('a', '5511999990000', { x: 'y' });
+    const llm: LlmProvider = { chat: async () => { throw new Error('402 sem crédito'); } };
+    const reasons: string[] = [];
+    const ctx = { ...buildSimulatorContext(s, agent(), llm, noVision), onFailure: async (why: string) => { reasons.push(why); return true; } };
+    appendUser(s, { type: 'text', body: 'oi' });
+    await runTurn(ctx);
+    expect(reasons[0]).toContain('402 sem crédito');
+    expect(texts(s)).not.toContain('Instabilidade');
+  });
+
+  it('onFailure devolve false (Sendgreen): segue o fallback', async () => {
+    const s = createSession('a', '5511999990000', { x: 'y' });
+    const llm: LlmProvider = { chat: async () => { throw new Error('boom'); } };
+    const ctx = { ...buildSimulatorContext(s, agent(), llm, noVision), onFailure: async () => false };
+    appendUser(s, { type: 'text', body: 'oi' });
+    await runTurn(ctx);
+    expect(texts(s).at(-1)).toBe('Instabilidade');
+  });
+
   describe('lead de formulário: confirmar + documentos', () => {
     const now = new Date(2026, 10, 2);
     const withDoc = () => agent({

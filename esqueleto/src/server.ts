@@ -261,8 +261,16 @@ app.put('/api/agents/:key', wrap(async (req, res) => {
   } catch (e) {
     return res.status(400).json({ error: `Configuração inválida: ${(e as Error).message}` });
   }
+  const wasEnabled = !!(await agentFor(key).catch(() => null))?.raw.agent?.integration?.enabled;
   await saveKit(key, kit);
   forget(key);
+  // IA desligada agora: cards de ATENDIMENTO IA vão para a equipe e a equipe é avisada (em segundo plano)
+  if (wasEnabled && !kit.agent.integration?.enabled) {
+    const by = userOf(req)?.name ?? null;
+    runtime.onIntegrationDisabled(key, by)
+      .then((r) => console.log(`[integração ${key}] desligada: ${r}`))
+      .catch((e) => console.error(`[integração ${key}] desligar`, e));
+  }
   res.json(await agentPayload(key, userOf(req)));
 }));
 
@@ -440,6 +448,8 @@ function scheduleTurn(s: Session, delayMs = SIM_DEBOUNCE_MS) {
       } while (t.again && s.state.status === 'active');
     } catch (e) {
       console.error('turno falhou', e);
+      // conversa real: lead vai para a equipe e a equipe é avisada no WhatsApp
+      if (s.live) await runtime.reportFailure(s, `Turno falhou: ${(e as Error)?.message ?? e}`);
     } finally {
       t.running = false;
       s.typing = false;
@@ -527,6 +537,7 @@ async function sweepFollowups(): Promise<void> {
       } catch (e) {
         console.error(`follow-up falhou (${s.id})`, e);
         s.followupNext = null;
+        if (s.live) await runtime.reportFailure(s, `Follow-up falhou: ${(e as Error)?.message ?? e}`);
         publish(s);
       }
     }

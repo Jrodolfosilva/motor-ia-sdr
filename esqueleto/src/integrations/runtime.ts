@@ -74,6 +74,11 @@ async function openIaStage(bx: Bitrix, cfg: IntegrationConfig, leadId: string): 
   }
 }
 
+/** O mesmo alerta de erro (por conversa) sai no máximo 1 vez neste intervalo. */
+const ALERT_EVERY_S = 10 * 60;
+/** Telefones que já receberam alerta: mensagem deles no Sendgreen não abre conversa com a IA. */
+const ALERT_PHONES_KEY = 'alert:phones';
+
 /** Intervalo mínimo entre avisos "lead escreveu" da mesma conversa. */
 const TEAM_NOTIFY_EVERY_S = 5 * 60;
 
@@ -109,10 +114,142 @@ export function createRuntime(deps: RuntimeDeps) {
     const { raw, agent } = await deps.agentFor(kitKey);
     const cfg = integrationOf(raw);
     if (!cfg) throw new Error('Agente sem integração configurada.');
+    const onFailure = (why: string) => reportFailure(s, why);
     if (s.live?.channel === 'sendgreen') {
-      return buildSendgreenContext(s, agent, base, cfg, await sendgreenFor(kitKey, cfg), { publicUrl: publicUrlFor(kitKey) });
+      return { ...(await buildSendgreenContext(s, agent, base, cfg, await sendgreenFor(kitKey, cfg), { publicUrl: publicUrlFor(kitKey) })), onFailure };
     }
-    return buildLiveContext(s, agent, base, cfg, await clientsFor(kitKey), { publicUrl: publicUrlFor(kitKey) });
+    return { ...(await buildLiveContext(s, agent, base, cfg, await clientsFor(kitKey), { publicUrl: publicUrlFor(kitKey) })), onFailure };
+  }
+
+  // ---------- erro / IA desligada: lead vai para a equipe e a equipe é avisada no WhatsApp ----------
+
+  /**
+   * Alerta no WhatsApp da equipe (alert_phones) pela conexão Sendgreen do agente `alert_sender_agent`.
+   * `dedupe`: o mesmo alerta sai no máximo 1 vez a cada ALERT_EVERY_S. Nunca lança.
+   */
+  async function sendAlert(kitKey: string, cfg: IntegrationConfig, text: string, dedupe?: string): Promise<{ sent: number; error?: string }> {
+    const phones = [...new Set(cfg.alert_phones.map(canonicalPhone).filter(Boolean))];
+    if (!phones.length) return { sent: 0, error: 'Nenhum telefone de alerta cadastrado.' };
+    if (!cfg.alert_sender_agent) return { sent: 0, error: 'Escolha o agente (Sendgreen) que envia o alerta.' };
+    if (dedupe && !(await redis.set(`alert:once:${kitKey}:${dedupe}`, '1', 'EX', ALERT_EVERY_S, 'NX'))) return { sent: 0, error: 'repetido' };
+    try {
+      const sender = cfg.alert_sender_agent;
+      const senderCfg = integrationOf((await deps.agentFor(sender)).raw);
+      if (senderCfg?.channel !== 'sendgreen') throw new Error(`O agente "${sender}" não usa o canal Sendgreen.`);
+      const sg = await sendgreenFor(sender, senderCfg);
+      const name = (await deps.agentFor(kitKey)).raw.agent?.name ?? kitKey;
+      const body = `🚨 *${name}*\n${text}`;
+      let sent = 0;
+      let error: string | undefined;
+      for (const p of phones) {
+        await redis.sadd(ALERT_PHONES_KEY, p); // resposta da equipe ao alerta não vira conversa com a IA
+        try { await sg.sendText(p, body); sent++; } catch (e) { error = (e as Error).message; console.error(`[alerta ${kitKey}] ${p}`, e); }
+      }
+      return { sent, error };
+    } catch (e) {
+      console.error(`[alerta ${kitKey}]`, e);
+      return { sent: 0, error: (e as Error).message };
+    }
+  }
+
+  /** Card numa etapa da IA → EM ATENDIMENTO (stage_map.em_atendimento), com comentário. true = moveu. */
+  async function moveToTeam(bx: Bitrix, cfg: IntegrationConfig, leadId: string, note: string, lead?: Record<string, any> | null): Promise<boolean> {
+    const target = cfg.stage_map.em_atendimento;
+    const iaStages = cfg.active_stages.length ? cfg.active_stages : [cfg.stage_map.ia_atendimento].filter(Boolean);
+    if (!target || !iaStages.length) return false;
+    const l = lead ?? (await bx.getLead(leadId));
+    if (!l || !iaStages.includes(String(l.STATUS_ID))) return false;
+    await bx.updateLead(leadId, { STATUS_ID: target });
+    await bx.comment(leadId, note).catch(() => {});
+    return true;
+  }
+
+  const oneLine = (s: string, max = 300) => s.replace(/\s+/g, ' ').trim().slice(0, max);
+
+  /**
+   * A IA falhou numa conversa real. Bitrix: IA sai da conversa, card de ATENDIMENTO IA vai para EM ATENDIMENTO,
+   * responsável avisado no sino. Sempre: alerta no WhatsApp da equipe. true = tratou (o turno só para);
+   * false = Sendgreen (segue o fallback do agente). Nunca lança.
+   */
+  async function reportFailure(s: Session, why: string): Promise<boolean> {
+    try {
+      const live = s.live;
+      if (!live) return false;
+      const cfg = integrationOf((await deps.agentFor(live.kitKey)).raw);
+      if (!cfg) return false;
+      const reason = oneLine(why);
+      const leadId = live.channel !== 'sendgreen' ? live.leadId : null;
+      let status = '';
+      if (leadId) {
+        const base = await deps.baseContext(s);
+        if (s.state.status === 'active') await base.store.saveState({ status: 'handed_off', handoffReason: 'error' });
+        await base.pipeline.emitEvent({ kind: 'info', message: `❌ IA parou por erro e passou o lead para a equipe: ${reason}` });
+        try {
+          const { bx } = await clientsFor(live.kitKey);
+          const moved = await moveToTeam(bx, cfg, leadId, `❌ IA parou por erro e saiu da conversa: ${reason}\nCard movido para EM ATENDIMENTO.`);
+          status = moved ? 'Card movido para EM ATENDIMENTO.' : 'Card já estava fora de ATENDIMENTO IA.';
+          if (cfg.notify_responsible) await bx.notifyResponsible(leadId, '❌ A IA deu erro nesta conversa e saiu. Assuma o atendimento.').catch(() => {});
+        } catch (e) {
+          status = `Não consegui mover o card: ${oneLine((e as Error).message, 200)}`;
+        }
+        await deps.afterSend(s);
+      }
+      const link = leadId && live.portal ? `${live.portal}/crm/lead/details/${leadId}/` : leadId ? `Lead ${leadId}` : '';
+      await sendAlert(live.kitKey, cfg, [`❌ Erro na conversa com ${s.phone}`, reason, status, link].filter(Boolean).join('\n'), `conv:${s.phone}`);
+      return !!leadId;
+    } catch (e) {
+      console.error('[integração] tratar falha', e);
+      return false;
+    }
+  }
+
+  /** Erro fora do turno (ao receber a mensagem): trata pela conversa, se existe; senão só alerta. */
+  async function reportInboundFailure(kitKey: string, from: string, e: unknown): Promise<void> {
+    const why = (e as Error)?.message ?? String(e);
+    const phone = canonicalPhone(from);
+    const s = phone ? await deps.sessions.get(liveSessionId(kitKey, phone)).catch(() => null) : null;
+    if (s?.live) { await reportFailure(s, `Erro ao receber a mensagem: ${why}`); return; }
+    const cfg = integrationOf((await deps.agentFor(kitKey)).raw);
+    if (cfg) await sendAlert(kitKey, cfg, `❌ Erro ao receber mensagem de ${phone}\n${oneLine(why)}`, `in:${phone}`);
+  }
+
+  /** Integração desligada e a lead escreveu: card ainda em ATENDIMENTO IA vai para a equipe. */
+  async function parkWhileDisabled(kitKey: string, cfg: IntegrationConfig, phone: string): Promise<void> {
+    const { bx } = await clientsFor(kitKey);
+    const id = await bx.findLeadByPhone(phone);
+    if (!id) return;
+    if (await moveToTeam(bx, cfg, id, '⏸️ IA desligada: lead escreveu e o card foi movido para EM ATENDIMENTO.')) {
+      if (cfg.notify_responsible) await bx.notifyResponsible(id, '⏸️ A IA está desligada e o lead escreveu. Assuma o atendimento.').catch(() => {});
+    }
+  }
+
+  /**
+   * A integração foi desligada no painel: todos os cards de ATENDIMENTO IA vão para EM ATENDIMENTO e a equipe
+   * recebe o alerta. Retorna o resumo (também vai no alerta).
+   */
+  async function onIntegrationDisabled(kitKey: string, by: string | null): Promise<string> {
+    const cfg = integrationOf((await deps.agentFor(kitKey)).raw);
+    if (!cfg || cfg.channel === 'sendgreen') return 'sem Bitrix';
+    const iaStages = cfg.active_stages.length ? cfg.active_stages : [cfg.stage_map.ia_atendimento].filter(Boolean);
+    let moved = 0;
+    const failed: string[] = [];
+    let summary: string;
+    try {
+      const { bx } = await clientsFor(kitKey);
+      for (const st of iaStages) {
+        for (const lead of await bx.leadsInStage(st)) {
+          const id = String(lead.ID);
+          try {
+            if (await moveToTeam(bx, cfg, id, '⏸️ IA desligada no painel: card movido para EM ATENDIMENTO.', lead)) moved++;
+          } catch (e) { failed.push(`${id} (${oneLine((e as Error).message, 80)})`); }
+        }
+      }
+      summary = `${moved} lead(s) movido(s) de ATENDIMENTO IA para EM ATENDIMENTO.${failed.length ? ` Falhou: ${failed.slice(0, 10).join(', ')}` : ''}`;
+    } catch (e) {
+      summary = `Não consegui mover os cards: ${oneLine((e as Error).message, 200)}`;
+    }
+    await sendAlert(kitKey, cfg, `⏸️ IA desligada no painel${by ? ` por ${by}` : ''}.\n${summary}`);
+    return summary;
   }
 
   // uma fila por conversa: mensagens seguidas do mesmo número não criam duas sessões
@@ -248,10 +385,16 @@ export function createRuntime(deps: RuntimeDeps) {
     if (msg.id && !(await redis.set(`ff:msg:${msg.id}`, '1', 'EX', 2 * 86400, 'NX'))) return; // repetido
     const { raw, agent } = await deps.agentFor(kitKey);
     const cfg = integrationOf(raw);
-    if (!cfg?.enabled) return;
+    if (!cfg) return;
     if ((cfg.channel === 'sendgreen') !== !!sg) return; // webhook de outro canal
     const phone = canonicalPhone(msg.from);
     if (!phone || !allowedPhone(cfg, phone)) return;
+    if (!cfg.enabled) {
+      // IA desligada: o card não pode ficar parado em ATENDIMENTO IA sem ninguém responder
+      if (!sg) await withLock(`${kitKey}:${phone}`, () => parkWhileDisabled(kitKey, cfg, phone));
+      return;
+    }
+    if (sg && (await redis.sismember(ALERT_PHONES_KEY, phone))) return; // equipe respondendo o alerta
 
     await withLock(`${kitKey}:${phone}`, async () => {
       let s = await deps.sessions.get(liveSessionId(kitKey, phone));
@@ -361,7 +504,10 @@ export function createRuntime(deps: RuntimeDeps) {
       const b: any = req.body ?? {};
       console.warn(`[integração ${kitKey}] mídia ${msg.type} sem URL. Chaves: raiz=${Object.keys(b).join(',')} msg=${Object.keys(b.message ?? b.event?.Message ?? {}).join(',')} file_url=${JSON.stringify(b.file_url ?? null)}`);
     }
-    handleInbound(kitKey, msg).catch((e) => console.error(`[integração ${kitKey}] mensagem de ${msg.from}`, e));
+    handleInbound(kitKey, msg).catch((e) => {
+      console.error(`[integração ${kitKey}] mensagem de ${msg.from}`, e);
+      return reportInboundFailure(kitKey, msg.from, e);
+    }).catch((e) => console.error(`[integração ${kitKey}] alerta de erro`, e));
   });
 
   /** Alguém da equipe respondeu pelo Sendgreen (inbox ou celular): a IA sai da conversa. */
@@ -397,7 +543,10 @@ export function createRuntime(deps: RuntimeDeps) {
     const msg = sendgreenInbound(ev);
     if (!msg) return;
     handleInbound(kitKey, msg, { contact: ev.contact, provider: ev.account?.provider ?? null })
-      .catch((e) => console.error(`[sendgreen ${kitKey}] mensagem de ${msg.from}`, e));
+      .catch((e) => {
+        console.error(`[sendgreen ${kitKey}] mensagem de ${msg.from}`, e);
+        return reportInboundFailure(kitKey, msg.from, e);
+      }).catch((e) => console.error(`[sendgreen ${kitKey}] alerta de erro`, e));
   });
 
   router.all('/hooks/bitrix/:hook/lead', express.urlencoded({ extended: true }), async (req, res) => {
@@ -497,6 +646,16 @@ export function createRuntime(deps: RuntimeDeps) {
       } catch (e) { out.bitrix = { ok: false, detail: (e as Error).message }; }
     } else out.bitrix = { ok: false, detail: 'Webhook não salvo' };
     res.json(out);
+  }));
+
+  /** Manda um alerta de teste para os telefones de alerta (configuração salva). */
+  router.post('/api/agents/:key/integration/alert-test', wrap(async (req, res) => {
+    const kitKey = String(req.params.key);
+    const cfg = integrationOf((await deps.agentFor(kitKey)).raw);
+    if (!cfg) return res.status(400).json({ error: 'Agente sem integração configurada.' });
+    const r = await sendAlert(kitKey, cfg, '✅ Teste: este número vai receber os alertas de erro da IA.');
+    if (!r.sent) return res.status(400).json({ error: r.error ?? 'Nada enviado.' });
+    res.json({ ok: true, sent: r.sent, error: r.error ?? null });
   }));
 
   /** Etapas, etiquetas, usuários e contas do Sendgreen para os seletores do painel. */
@@ -744,7 +903,7 @@ export function createRuntime(deps: RuntimeDeps) {
     res.json({ ok: true });
   }));
 
-  return { router, liveContext, handleInbound, handleLeadEvent };
+  return { router, liveContext, handleInbound, handleLeadEvent, reportFailure, onIntegrationDisabled };
 }
 
 /** Meia-noite (horário de Brasília, UTC-3 fixo) de `daysBack` dias atrás. */

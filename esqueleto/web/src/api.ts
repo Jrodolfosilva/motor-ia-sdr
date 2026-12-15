@@ -237,13 +237,17 @@ export interface IntegrationConfig {
   send_via: 'falefacil' | 'bitrix';
   test_phones: string[];
   sendgreen_account_id: number | null;
+  /** WhatsApp da equipe que recebe alerta de erro / IA desligada. */
+  alert_phones?: string[];
+  /** Agente com canal Sendgreen que envia o alerta. */
+  alert_sender_agent?: string | null;
   /** Etiqueta do kit → etiqueta do chat no Sendgreen. */
   label_map: Record<string, string>;
 }
 export const defaultIntegration = (): IntegrationConfig => ({
   enabled: false, channel: 'falefacil', crm: 'bitrix', opening_mode: 'external', stage_map: {}, active_stages: [], field_map: [],
   handoff: { transfer_type: 'user', transfer_id: null, assign_user_id: null }, notify_responsible: true, mirror_to_timeline: false, send_via: 'falefacil', test_phones: [],
-  sendgreen_account_id: null, label_map: {},
+  sendgreen_account_id: null, label_map: {}, alert_phones: [], alert_sender_agent: null,
 });
 export interface SecretState { saved: boolean; hint: string | null }
 export interface IntegrationInfo {
@@ -506,6 +510,7 @@ export const api = {
     req<IntegrationInfo>(`/api/agents/${encodeURIComponent(key)}/integration/secrets`, body, 'PUT'),
   regenerateHooks: (key: string) => req<IntegrationInfo>(`/api/agents/${encodeURIComponent(key)}/integration/regenerate`, {}),
   sendgreenCatalog: (key: string) => req<SendgreenCatalog>(`/api/agents/${encodeURIComponent(key)}/integration/sendgreen-catalog`),
+  alertTest: (key: string) => req<{ ok: true; sent: number; error: string | null }>(`/api/agents/${encodeURIComponent(key)}/integration/alert-test`, {}),
   testIntegration: (key: string) => req<Record<string, { ok: boolean; detail: string }>>(`/api/agents/${encodeURIComponent(key)}/integration/test`, {}),
   bitrixCatalog: (key: string) => req<BitrixCatalog>(`/api/agents/${encodeURIComponent(key)}/integration/catalog`),
   accountTemplates: (key: string) => req<{ templates: any[] }>(`/api/agents/${encodeURIComponent(key)}/integration/templates`),

@@ -59,6 +59,16 @@ export interface IntegrationConfig {
   sendgreen_account_id: number | null;
   /** Sendgreen: etiqueta do kit (agent.crm.labels[].id) → etiqueta do chat no Sendgreen (id). */
   label_map: Record<string, string>;
+  /**
+   * Alerta de erro no WhatsApp da equipe: a IA falhou numa conversa (card vai para EM ATENDIMENTO) ou a
+   * integração foi desligada no painel. Telefones com DDI, só dígitos. Vazio = sem alerta.
+   */
+  alert_phones: string[];
+  /**
+   * Agente com canal Sendgreen cuja conexão envia o alerta (texto livre, sem template). O número oficial do
+   * Fale Fácil não serve: fora da janela de 24 h a Meta só aceita template.
+   */
+  alert_sender_agent: string | null;
 }
 
 export const defaultIntegration = (): IntegrationConfig => ({
@@ -76,13 +86,15 @@ export const defaultIntegration = (): IntegrationConfig => ({
   test_phones: [],
   sendgreen_account_id: null,
   label_map: {},
+  alert_phones: [],
+  alert_sender_agent: null,
 });
 
 export function integrationOf(raw: Record<string, any> | null | undefined): IntegrationConfig | null {
   const i = raw?.agent?.integration;
   if (!i) return null;
   const d = defaultIntegration();
-  return { ...d, ...i, handoff: { ...d.handoff, ...(i.handoff ?? {}) }, field_map: i.field_map ?? [], stage_map: i.stage_map ?? {}, active_stages: i.active_stages ?? [], test_phones: i.test_phones ?? [], label_map: i.label_map ?? {} };
+  return { ...d, ...i, handoff: { ...d.handoff, ...(i.handoff ?? {}) }, field_map: i.field_map ?? [], stage_map: i.stage_map ?? {}, active_stages: i.active_stages ?? [], test_phones: i.test_phones ?? [], label_map: i.label_map ?? {}, alert_phones: i.alert_phones ?? [] };
 }
 
 /** Segredos por agente (nunca vão para o kit.json nem voltam inteiros para o painel). */

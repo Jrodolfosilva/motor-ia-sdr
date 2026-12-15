@@ -53,6 +53,8 @@ export interface Bitrix {
   mediaUrlInChat(leadId: string | number, wamid: string): Promise<string | null>;
   /** Leads criados a partir de `since` (mais novos primeiro, até `max`). */
   recentLeads(since: Date, max?: number): Promise<Record<string, any>[]>;
+  /** Leads numa etapa (STATUS_ID), até `max`. */
+  leadsInStage(statusId: string, max?: number): Promise<Record<string, any>[]>;
 }
 
 /** Normaliza o endereço colado no painel (aceita com ou sem método no fim). */
@@ -244,6 +246,9 @@ export function bitrix(webhookUrl: string, fetchImpl: typeof fetch = fetch): Bit
         filter: { '>=DATE_CREATE': since.toISOString().replace(/\.\d{3}Z$/, '+00:00') }, order: { DATE_CREATE: 'DESC' },
         select: ['ID', 'TITLE', 'NAME', 'LAST_NAME', 'STATUS_ID', 'SOURCE_ID', 'DATE_CREATE', 'PHONE'],
       }, max);
+    },
+    async leadsInStage(statusId, max = 500) {
+      return all('crm.lead.list', { filter: { STATUS_ID: statusId }, order: { ID: 'ASC' }, select: ['ID', 'TITLE', 'NAME', 'STATUS_ID'] }, max);
     },
   };
 }

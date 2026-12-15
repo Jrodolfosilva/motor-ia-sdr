@@ -314,6 +314,7 @@ export async function runTurn(ctx: TurnContext): Promise<void> {
   } catch (err) {
     const why = (err as Error).message.slice(0, 300);
     await pipeline.emitEvent({ kind: 'info', message: `Falha ao chamar o provedor de IA: ${why}` });
+    if (ctx.onFailure && (await ctx.onFailure(`Falha ao chamar o provedor de IA: ${why}`).catch(() => false))) return;
     if (agent.fallback_action === 'handoff') return handOff(ctx, 'turn_failed', null, `Falha da IA (erro na API): ${why}`, null, { silent: true });
     if (agent.fallback_message) await sendBubbles(ctx, [agent.fallback_message], null);
     else if (ctx.pacing) await channel.setTyping?.(false);
