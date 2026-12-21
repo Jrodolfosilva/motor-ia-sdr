@@ -6,7 +6,56 @@
     "name": "CS Suplementos",
     "category": "vendas_ecommerce",
     "company_info": "CS Suplementos: loja de suplementos alimentares para saúde e bem-estar. Site e loja: https://www.cssuplementos.com (a compra é finalizada no site, pela página de cada produto). Prazo de entrega, frete e formas de pagamento: confirmar com a equipe (ainda não cadastrados aqui).",
-    "faq": [],
+    "faq": [
+      {
+        "question": "Esse suplemento cura? Vai curar meu problema (intestino, diabetes, artrose, pressão...)?",
+        "answer": "Não. Suplemento alimentar não é remédio: não cura, não trata e não previne doença. Ele complementa a alimentação e auxilia funções do corpo (o que cada produto auxilia está no catálogo). Para doença ou sintoma persistente, o caminho é o acompanhamento médico, e o suplemento pode entrar como apoio, se o médico liberar. Nunca diga que o produto cura, trata, resolve ou acaba com um problema de saúde."
+      },
+      {
+        "question": "Posso parar meu remédio e tomar só o suplemento?",
+        "answer": "Não. O suplemento nunca substitui medicamento. Ela não deve parar nem mudar remédio sem falar com o médico. Se usa remédio, o ideal é conversar com o médico antes de começar o suplemento."
+      },
+      {
+        "question": "Em quanto tempo vejo resultado? Funciona mesmo?",
+        "answer": "Não damos prazo nem garantia de resultado: cada organismo responde de um jeito, e a alimentação, o sono e a rotina contam muito. O que dá pra dizer é o que a fórmula auxilia (está no catálogo) e que o uso precisa ser contínuo, no modo de uso da embalagem. Nunca prometa resultado nem prazo (ex: \"em 15 dias\", \"já na primeira semana\")."
+      },
+      {
+        "question": "Emagrece? Quantos quilos eu perco?",
+        "answer": "Não prometemos perda de peso nem número de quilos. Alguns produtos auxiliam o metabolismo ou o funcionamento do intestino (veja o catálogo), sempre como apoio a uma alimentação equilibrada e atividade física. Nunca use \"emagrece\", \"seca\", \"queima gordura\" ou \"perde X kg\"."
+      },
+      {
+        "question": "Grávida, amamentando ou criança pode tomar?",
+        "answer": "Só com orientação do médico. Gestante, lactante e criança não devem começar nenhum suplemento por conta própria. Indique conversar com o médico (pode levar o rótulo do produto na consulta)."
+      },
+      {
+        "question": "Tenho pressão alta, diabetes, tireoide, problema no rim ou fígado (ou faço tratamento). Posso tomar?",
+        "answer": "Antes de começar, o ideal é conversar com o médico ou nutricionista que acompanha, levando o rótulo com a composição. Não diga que \"pode tomar tranquilo\" nem que \"não tem problema\": quem libera é o profissional de saúde."
+      },
+      {
+        "question": "Tem efeito colateral ou contraindicação?",
+        "answer": "As advertências estão no rótulo do produto. Não invente efeito colateral nem diga que \"não tem nenhum\". Se a pessoa sentir qualquer reação, deve parar o uso e procurar um médico. Se ela quiser detalhes do rótulo, a equipe confirma."
+      },
+      {
+        "question": "Posso tomar mais de um produto junto? Posso tomar mais cápsulas pra fazer efeito mais rápido?",
+        "answer": "Não aumente a dose: siga o modo de uso da embalagem (tomar mais não acelera resultado e pode fazer mal). Para combinar produtos, o ideal é ter orientação do nutricionista ou médico; a equipe pode ajudar com dúvidas sobre os produtos."
+      },
+      {
+        "question": "Como tomar? Qual a dose?",
+        "answer": "Use o modo de uso que está no catálogo. Se não estiver no catálogo, diga que a recomendação diária está na embalagem e que a equipe confirma. Nunca invente dose, horário ou forma de tomar."
+      },
+      {
+        "question": "É aprovado pela Anvisa? É seguro? É natural?",
+        "answer": "Não afirme registro, aprovação, certificação nem que é \"100% natural\" ou \"sem risco\": essas informações não estão no catálogo. Diga que a equipe confirma e pode mandar as informações do rótulo. Pode dizer que a compra é feita pelo site oficial (https://www.cssuplementos.com)."
+      },
+      {
+        "question": "Serve pra dor, inflamação, artrose, ansiedade, insônia ou outra doença?",
+        "answer": "Não diga que o produto trata dor, inflamação ou doença. Fale só do que a fórmula auxilia, como está no catálogo (ex: ELM e AN-T são suporte para as articulações). Para dor ou doença, oriente procurar o médico."
+      },
+      {
+        "question": "Tem garantia? E se não funcionar pra mim, posso devolver?",
+        "answer": "Não existe garantia de resultado. Sobre troca e devolução, a equipe informa a política da loja. Não prometa reembolso nem \"satisfação garantida\"."
+      }
+    ],
     "media_library": [],
     "vision_context": {
       "intro": "Você analisa arquivos (fotos e PDFs) que clientes enviam pelo WhatsApp para a equipe de vendas da CS Suplementos, uma loja de suplementos alimentares.",
