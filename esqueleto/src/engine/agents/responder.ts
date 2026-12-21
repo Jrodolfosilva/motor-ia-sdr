@@ -270,7 +270,13 @@ export async function reply(
     ...(media.length ? [mediaTool(media)] : []), ...(faqIdx.length ? [faqTool(faqIdx)] : []), ...(photos.length ? [productPhotoTool(photos)] : []),
   ];
 
-  const res = await llm.chat({ apiKey: agent.apiKey, model, messages: history, system, tools, temperature: TEMPERATURE });
+  let res = await llm.chat({ apiKey: agent.apiKey, model, messages: history, system, tools, temperature: TEMPERATURE });
+  // alguns modelos, ao chamar uma ferramenta (foto, mídia, FAQ), não escrevem a resposta (vazio ou só um emoji):
+  // pede o texto de novo, sem ferramentas, e mantém o que foi pedido na 1ª chamada
+  if (res.toolCalls.length && !/[\p{L}\d]/u.test(res.text)) {
+    const again = await llm.chat({ apiKey: agent.apiKey, model, messages: history, system, tools: [], temperature: TEMPERATURE });
+    if (/[\p{L}\d]/u.test(again.text)) res = { ...res, text: again.text };
+  }
 
   const ids = new Set(media.map((m) => m.id));
   const requestedMedia = [...new Set(

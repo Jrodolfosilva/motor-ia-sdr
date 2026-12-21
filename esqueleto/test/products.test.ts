@@ -68,6 +68,26 @@ describe('catálogo de produtos', () => {
   });
 });
 
+describe('modelo chama a ferramenta sem escrever', () => {
+  it('pede o texto de novo sem ferramentas e manda texto + foto', async () => {
+    const s = createSession('a', '5511999990000');
+    s.state.openingCompleted = true;
+    const llm: LlmProvider = {
+      async chat({ system, tools }): Promise<LlmResult> {
+        if (system?.startsWith('Você é um extrator')) return { text: '', raw: {}, toolCalls: [] };
+        const can = (tools ?? []).some((t) => t.name === 'enviar_foto_produto');
+        return can
+          ? { text: '🙂', raw: {}, toolCalls: [{ name: 'enviar_foto_produto', arguments: { produto_id: 'beta_d' } }] }
+          : { text: 'O Beta D ajuda no metabolismo 😊', raw: {}, toolCalls: [] };
+      },
+    };
+    appendUser(s, { type: 'text', body: 'me fala do beta d' });
+    await runTurn(buildSimulatorContext(s, agent(), llm, noVision));
+    expect(s.messages.filter((m) => m.role === 'assistant').map((m) => `${m.type}:${m.mediaPath ?? m.body}`))
+      .toEqual(['text:O Beta D ajuda no metabolismo 😊', 'image:https://img/beta.jpg']);
+  });
+});
+
 describe('importar etapas do Sendgreen', () => {
   it('mantém as etapas do agente, casa pelo mapa/nome e cria as que faltam', () => {
     const r = importSendgreenStages(
