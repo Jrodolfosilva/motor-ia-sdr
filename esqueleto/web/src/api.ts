@@ -148,7 +148,7 @@ export const kitFileUrl = (path: string) =>
 
 /** URL de qualquer mídia de mensagem: gravações do simulador ("sim/...") ou arquivos do kit ("media/..."). */
 export const mediaUrl = (path: string) =>
-  path.startsWith('sim/') ? apiUrl(`/api/sim-file?path=${encodeURIComponent(path)}`) : kitFileUrl(path);
+  /^https?:\/\//i.test(path) ? path : path.startsWith('sim/') ? apiUrl(`/api/sim-file?path=${encodeURIComponent(path)}`) : kitFileUrl(path);
 
 export interface BubbleDelay { min_seconds: number; max_seconds: number; chars_per_second: number }
 
@@ -329,6 +329,31 @@ export interface TestLead {
   lead_kinds?: TestLeadKind[] | null;
 }
 
+/** Produto do catálogo (kits de venda). Espelha Product do motor. */
+export interface Product {
+  id: string;
+  name: string;
+  active: boolean;
+  url?: string | null;
+  price?: number | null;
+  price_note?: string | null;
+  package?: string | null;
+  dose?: string | null;
+  duration_days?: number | null;
+  remind_days_before?: number | null;
+  summary?: string | null;
+  details?: string | null;
+  image?: string | null;
+  keywords?: string[];
+}
+
+export interface ProductCatalog {
+  enabled: boolean;
+  sales_notes?: string | null;
+  remind_days_before?: number | null;
+  items: Product[];
+}
+
 export interface KitFile {
   key: string;
   engine_version?: string;
@@ -340,6 +365,7 @@ export interface KitFile {
     company_info?: string | null;
     faq: Faq[];
     media_library: unknown[];
+    products?: ProductCatalog | null;
     [k: string]: unknown;
   };
   agent: {

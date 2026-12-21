@@ -68,7 +68,7 @@ function ParamPicker({ value, fields, onChange }: { value: string; fields: Requi
   );
 }
 
-export default function IntegrationEditor({ agentKey, value, templates, openingId, stages, labels = [], fields, onChange }: {
+export default function IntegrationEditor({ agentKey, value, templates, openingId, stages, labels = [], fields, onChange, onImportStages }: {
   agentKey: string;
   value: IntegrationConfig | null | undefined;
   templates: WhatsAppTemplate[];
@@ -77,6 +77,8 @@ export default function IntegrationEditor({ agentKey, value, templates, openingI
   labels?: CrmLabel[];
   fields: RequiredField[];
   onChange: (patch: { integration?: IntegrationConfig; templates?: WhatsAppTemplate[]; opening_template_id?: string | null }) => void;
+  /** Etapas importadas do Sendgreen: grava as etapas do agente (CRM) e o mapa juntos. */
+  onImportStages?: (stages: CrmStage[], integration: IntegrationConfig) => void;
 }) {
   const admin = useIsAdmin();
   const cfg = { ...defaultIntegration(), ...(value ?? {}) };
@@ -191,7 +193,8 @@ export default function IntegrationEditor({ agentKey, value, templates, openingI
       </div>
 
       {cfg.channel === 'sendgreen' ? (
-        <SendgreenIntegration agentKey={agentKey} cfg={cfg} set={set} info={info} setInfo={setInfo} stages={stages} labels={labels} fields={fields} />
+        <SendgreenIntegration agentKey={agentKey} cfg={cfg} set={set} info={info} setInfo={setInfo} stages={stages} labels={labels} fields={fields}
+          onImportStages={onImportStages && ((r) => onImportStages(r.stages, { ...cfg, stage_map: r.stage_map }))} />
       ) : (<>
       <h3>1. Chaves e endereços</h3>
       <p className="muted">Ficam só no servidor (não vão para o kit.json nem são copiadas ao duplicar o agente).</p>

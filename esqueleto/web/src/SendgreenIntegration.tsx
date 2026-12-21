@@ -7,6 +7,8 @@ import {
   type SecretKey, type SecretState, type SendgreenCatalog,
 } from './api';
 
+import { importSendgreenStages } from './sendgreenStages';
+
 function copy(text: string) { navigator.clipboard?.writeText(text).catch(() => {}); }
 
 function SecretField({ label, state, placeholder, hint, onSave }: {
@@ -28,7 +30,7 @@ function SecretField({ label, state, placeholder, hint, onSave }: {
   );
 }
 
-export default function SendgreenIntegration({ agentKey, cfg, set, info, setInfo, stages, labels, fields }: {
+export default function SendgreenIntegration({ agentKey, cfg, set, info, setInfo, stages, labels, fields, onImportStages }: {
   agentKey: string;
   cfg: IntegrationConfig;
   set: (patch: Partial<IntegrationConfig>) => void;
@@ -37,6 +39,8 @@ export default function SendgreenIntegration({ agentKey, cfg, set, info, setInfo
   stages: CrmStage[];
   labels: CrmLabel[];
   fields: RequiredField[];
+  /** Grava as etapas do agente e o mapa de uma vez (aba CRM + integração). */
+  onImportStages?: (r: { stages: CrmStage[]; stage_map: Record<string, string> }) => void;
 }) {
   const [catalog, setCatalog] = useState<SendgreenCatalog | null>(null);
   const [test, setTest] = useState<Record<string, { ok: boolean; detail: string }> | null>(null);
@@ -93,6 +97,14 @@ export default function SendgreenIntegration({ agentKey, cfg, set, info, setInfo
       {!catalog && <p className="muted">Sem carregar, os seletores mostram só os ids já salvos.</p>}
 
       <h4>Etapa do agente → etapa do Sendgreen</h4>
+      {catalog && onImportStages && (
+        <div className="int-actions">
+          <button type="button" className="btn small" onClick={() => onImportStages(importSendgreenStages(stages, cfg.stage_map, catalog.stages))}>
+            Importar as {catalog.stages.length} etapas do Sendgreen para o agente
+          </button>
+          <small className="muted">Cria no agente as etapas que faltam (aba CRM / Kanban) e liga cada uma à do Sendgreen. As que já existem ficam. Depois é só salvar.</small>
+        </div>
+      )}
       <div className="crm-table">
         {stages.map((st) => (
           <div key={st.id} className="crm-row int-row">

@@ -40,7 +40,7 @@ function kitToAgent(raw: Record<string, any>, apiKey: string): Agent {
   const systemPrompt = a.system_prompt ?? '';
   return {
     id: raw.key,
-    kit: { id: raw.key, name: raw.kit.name, company_info: raw.kit.company_info, faq: raw.kit.faq ?? [], media_library: raw.kit.media_library ?? [], vision_context: raw.kit.vision_context ?? null },
+    kit: { id: raw.key, name: raw.kit.name, company_info: raw.kit.company_info, faq: raw.kit.faq ?? [], media_library: raw.kit.media_library ?? [], vision_context: raw.kit.vision_context ?? null, products: raw.kit.products ?? null },
     provider: a.provider, apiKey, model: a.models?.responder ?? a.model, models: a.models,
     system_prompt: systemPrompt,
     reception: a.reception ?? null,

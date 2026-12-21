@@ -101,6 +101,7 @@ export function createRuntime(deps: RuntimeDeps) {
   }
 
   const publicUrlFor = (kitKey: string) => (path: string) => {
+    if (/^https?:\/\//i.test(path)) return path; // arquivo já público (ex: foto do produto no site da loja)
     const key = objectKeyFor(path, kitKey);
     if (!key) throw new Error(`Arquivo inválido: ${path}`);
     if (!PUBLIC_BASE) throw new Error('PUBLIC_BASE_URL não definida (URL pública do servidor, para o Fale Fácil baixar a mídia).');

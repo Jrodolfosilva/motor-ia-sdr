@@ -3,6 +3,7 @@ import { RequiredFieldsStatus, type RoteiroProgress } from '../rules/requiredFie
 import { faqPickLine, type FaqPick } from '../faq';
 import { elapsedNote } from '../rules/classificationRules';
 import { conductBlock } from '../guardrails';
+import { PRODUCT_MEDIA_PREFIX, photoProducts, productPhotoTool, productsBlock } from '../products';
 
 export { elapsedNote };
 import { inState, stateFor, timeContextLine } from '../rules/misc';
@@ -85,6 +86,8 @@ export function buildResponderPrompt(
   agent: Agent, known: Record<string, unknown>, isFirstTurn: boolean, phone: string | null,
   media: MediaItem[], now?: Date, progress: RoteiroProgress = {}, explanation: ExplanationState = 'off',
   notices: string[] = [], onlyUnusable = false, faqNext: Record<number, FaqPick> = {},
+  /** Bloco do catálogo de produtos (productsBlock), já montado com o histórico. */
+  products: string | null = null,
 ): string {
   known = withoutName(known); // o nome não chega à IA: ela nunca chama a lead pelo nome
   const parts: string[] = [agent.system_prompt, timeContextLine(phone, now)];
@@ -115,6 +118,8 @@ export function buildResponderPrompt(
     const hasReady = Object.keys(faqNext).length > 0;
     parts.push(`### BASE DE CONHECIMENTO (PERGUNTAS FREQUENTES)\nVocê pode responder às seguintes dúvidas caso o lead pergunte:\n${lines.join('\n')}${hasReady ? '\nPerguntas com RESPOSTA PRONTA: use responder_faq (a resposta da equipe sai automaticamente, logo depois da sua mensagem). Sem resposta pronta: responda você, com base no A.' : ''}`);
   }
+
+  if (products) parts.push(products);
 
   if (explanation !== 'off') {
     const lines = explanationMessages(agent, known, now).map((m, i) => `${i + 1}) ${receptionLine(m)}`).join('\n');
@@ -257,10 +262,13 @@ export async function reply(
   explanation: ExplanationState = 'off', notices: string[] = [], onlyUnusable = false, faqNext: Record<number, FaqPick> = {},
 ): Promise<{ text: string; requestedMedia: string[]; requestedFaq: number | null; log: CallLog }> {
   const media = availableMedia(agent, sentMediaIds);
-  const system = buildResponderPrompt(agent, known, isFirstTurn, phone, media, now, progress, explanation, notices, onlyUnusable, faqNext);
+  const photos = photoProducts(agent, sentMediaIds);
+  const system = buildResponderPrompt(agent, known, isFirstTurn, phone, media, now, progress, explanation, notices, onlyUnusable, faqNext, productsBlock(agent, history, sentMediaIds));
   const model = modelFor(agent, 'responder');
   const faqIdx = Object.keys(faqNext).map(Number);
-  const tools = [...(media.length ? [mediaTool(media)] : []), ...(faqIdx.length ? [faqTool(faqIdx)] : [])];
+  const tools = [
+    ...(media.length ? [mediaTool(media)] : []), ...(faqIdx.length ? [faqTool(faqIdx)] : []), ...(photos.length ? [productPhotoTool(photos)] : []),
+  ];
 
   const res = await llm.chat({ apiKey: agent.apiKey, model, messages: history, system, tools, temperature: TEMPERATURE });
 
@@ -268,6 +276,10 @@ export async function reply(
   const requestedMedia = [...new Set(
     res.toolCalls.filter((c) => c.name === 'enviar_midia').map((c) => c.arguments.midia_id).filter((id) => ids.has(id)),
   )];
+  const photoIds = new Set(photos.map((p) => p.id));
+  for (const c of res.toolCalls) {
+    if (c.name === 'enviar_foto_produto' && photoIds.has(c.arguments.produto_id)) requestedMedia.push(PRODUCT_MEDIA_PREFIX + c.arguments.produto_id);
+  }
   const faqCall = res.toolCalls.find((c) => c.name === 'responder_faq' && faqIdx.includes(Number(c.arguments.pergunta)));
   const requestedFaq = faqCall ? Number(faqCall.arguments.pergunta) : null;
 

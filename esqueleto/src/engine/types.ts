@@ -270,12 +270,54 @@ export interface Reception {
   append_state_presence?: boolean;
 }
 
+// ---------- Produtos (kits de venda) ----------
+
+/** Produto do catálogo: o que a IA sabe para tirar dúvidas, ofertar e mandar o link de compra. */
+export interface Product {
+  id: string;
+  name: string;
+  /** Desligado = fica cadastrado, mas a IA não oferta nem cita. */
+  active: boolean;
+  /** Página de compra (checkout da loja). A IA manda este link quando a pessoa quiser comprar. */
+  url?: string | null;
+  price?: number | null;
+  /** Observação de preço (ex: "3 por R$ 250", "frete grátis acima de R$ 200"). */
+  price_note?: string | null;
+  /** Embalagem (ex: "60 cápsulas", "250 ml"). */
+  package?: string | null;
+  /** Modo de uso (ex: "2 cápsulas ao dia"). */
+  dose?: string | null;
+  /** Quantos dias 1 unidade dura no uso indicado (recompra). Vazio = sem aviso de recompra. */
+  duration_days?: number | null;
+  /** Quantos dias antes de acabar avisar a pessoa (recompra). Vazio = padrão do catálogo. */
+  remind_days_before?: number | null;
+  /** Resumo curto (sempre no prompt): para que serve, para quem. */
+  summary?: string | null;
+  /** Descrição completa (só entra no prompt quando o produto está em pauta na conversa). */
+  details?: string | null;
+  /** Foto do produto (URL pública ou arquivo media/... do kit). A IA pode enviar. */
+  image?: string | null;
+  /** Palavras que indicam que a conversa é sobre este produto (além do nome). */
+  keywords?: string[];
+}
+
+export interface ProductCatalog {
+  enabled: boolean;
+  /** Orientação de venda (ex: "ofereça o combo quando...", "frete: ..."). */
+  sales_notes?: string | null;
+  /** Padrão de "avisar X dias antes de acabar" (recompra). */
+  remind_days_before?: number | null;
+  items: Product[];
+}
+
 export interface Kit {
   id: string;
   name: string;
   company_info?: string | null;
   faq: FaqEntry[];
   media_library: MediaItem[];
+  /** Catálogo de produtos (kits de venda). Ausente/desligado = agente sem produtos. */
+  products?: ProductCatalog | null;
   vision_context?: {
     /** Frase de contexto do analisador de arquivos (ex: "Você analisa arquivos que leads enviam para um escritório de salário-maternidade."). */
     intro?: string;

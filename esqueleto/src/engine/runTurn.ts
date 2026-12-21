@@ -10,6 +10,7 @@ import { DEFAULT_BUBBLE_DELAY, inState, splitIntoBubbles, stateFor, typingDelayS
 import { extract } from './agents/extractor';
 import { decide } from './agents/qualifier';
 import { reply } from './agents/responder';
+import { productMediaFor } from './products';
 import { nextFaqReplies, sendFaqReply, type FaqPick } from './faq';
 import { buildFormConfirmation } from './formConfirmation';
 import { fixExtractedFutureDates, normalizeKnownDates } from './rules/dates';
@@ -511,7 +512,7 @@ async function analyzePendingMedia(ctx: TurnContext): Promise<boolean> {
 async function sendLibraryMedia(ctx: TurnContext, ids: string[]): Promise<void> {
   const state = await ctx.store.loadState();
   const sent = new Set(state.sentMediaIds);
-  for (const item of ctx.agent.kit.media_library) {
+  for (const item of [...ctx.agent.kit.media_library, ...productMediaFor(ctx.agent, ids)]) {
     if (!ids.includes(item.id) || sent.has(item.id)) continue;
     try {
       await ctx.channel.sendMedia(item);

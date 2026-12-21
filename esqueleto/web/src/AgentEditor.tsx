@@ -5,16 +5,16 @@ import GuardrailsEditor, { emptyGuardrails } from './GuardrailsEditor';
 import CrmEditor, { emptyCrm } from './CrmEditor';
 import PublicLinkCard from './PublicLinkCard';
 import {
-  Braces, Cable, ClipboardList, FileText, FlagTriangleRight, HandMetal, HelpCircle, Kanban, Lightbulb, Link2, MessageSquareText, Repeat, Settings2, ShieldCheck, Tags,
+  Braces, Cable, ClipboardList, FileText, FlagTriangleRight, HandMetal, HelpCircle, Kanban, Lightbulb, Link2, MessageSquareText, Package, Repeat, Settings2, ShieldCheck, Tags,
   type LucideIcon,
 } from 'lucide-react';
 import IntegrationEditor from './IntegrationEditor';
 import { useIsAdmin } from './user';
 import {
-  api, type AgentConfig, type PublicLink, type Reception, type ReceptionMessage, type ClassificationLabel, type DocumentFileType, type FollowUpStep, type KitFile, type TestLeadKind, type RequiredDocument, type Rule, type RuleOperator, type WhatsAppTemplate,
+  api, type AgentConfig, type PublicLink, type Reception, type ReceptionMessage, type ClassificationLabel, type DocumentFileType, type FollowUpStep, type KitFile, type Product, type ProductCatalog, type TestLeadKind, type RequiredDocument, type Rule, type RuleOperator, type WhatsAppTemplate,
 } from './api';
 
-type Section = 'geral' | 'conduta' | 'crm' | 'integracao' | 'recepcao' | 'explicacao' | 'prompt' | 'mensagens' | 'perguntas' | 'documentos' | 'classificacao' | 'faq' | 'followup' | 'publico' | 'json';
+type Section = 'geral' | 'conduta' | 'crm' | 'integracao' | 'recepcao' | 'explicacao' | 'prompt' | 'mensagens' | 'perguntas' | 'documentos' | 'classificacao' | 'faq' | 'produtos' | 'followup' | 'publico' | 'json';
 
 /** Seções na ordem das etapas da conversa; `group` vira um subtítulo no menu. */
 const SECTIONS: { id: Section; label: string; icon: LucideIcon; group?: string }[] = [
@@ -22,6 +22,7 @@ const SECTIONS: { id: Section; label: string; icon: LucideIcon; group?: string }
   { id: 'prompt', icon: MessageSquareText, label: 'System prompt' },
   { id: 'conduta', icon: ShieldCheck, label: 'Conduta e limites' },
   { id: 'faq', icon: HelpCircle, label: 'FAQ' },
+  { id: 'produtos', icon: Package, label: 'Produtos' },
   { id: 'recepcao', icon: HandMetal, label: '1. Recepção', group: 'Etapas da conversa' },
   { id: 'perguntas', icon: ClipboardList, label: '2. Perguntas' },
   { id: 'explicacao', icon: Lightbulb, label: '3. Explicação' },
@@ -512,6 +513,7 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
               labels={a.crm?.labels ?? []}
               fields={a.required_fields}
               onChange={(patch) => setAgent(patch)}
+              onImportStages={(stages, integration) => setAgent({ crm: { ...(a.crm ?? emptyCrm()), stages }, integration })}
             />
           )}
 
@@ -863,6 +865,74 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
               <button className="btn add" onClick={() => setKitInfo({ faq: [...k.faq, { question: '', answer: '' }] })}>+ Adicionar pergunta</button>
             </>
           )}
+
+          {section === 'produtos' && (() => {
+            const cat: ProductCatalog = k.products ?? { enabled: false, items: [] };
+            const setCat = (patch: Partial<ProductCatalog>) => setKitInfo({ products: { ...cat, ...patch } });
+            const setItem = (i: number, patch: Partial<Product>) => setCat({ items: cat.items.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
+            const newId = () => { let n = cat.items.length + 1; while (cat.items.some((p) => p.id === `produto_${n}`)) n++; return `produto_${n}`; };
+            return (
+              <>
+                <h2>Produtos</h2>
+                <p className="muted">
+                  Catálogo para agentes de venda. A IA vê todos os produtos ligados (nome, resumo, preço e link) e a descrição
+                  completa só dos que estão em pauta na conversa. Para comprar, ela manda o link do produto.
+                  A duração alimenta o aviso de recompra (quando o produto estiver acabando).
+                </p>
+                <label className="f f-check">
+                  <input type="checkbox" checked={cat.enabled} onChange={(e) => setCat({ enabled: e.target.checked })} />
+                  Usar catálogo de produtos neste agente
+                </label>
+                <Area label="Orientações de venda" rows={4} value={cat.sales_notes} onChange={(v) => setCat({ sales_notes: v || null })}
+                  hint="Frete, formas de pagamento, combos, quando sugerir outro produto, o que não falar. A IA segue isso ao vender." />
+                <Num label="Recompra: avisar quantos dias antes de acabar (padrão)" value={cat.remind_days_before} onChange={(v) => setCat({ remind_days_before: v })}
+                  hint="Vale para produto sem prazo próprio. Vazio = 5 dias." />
+                {cat.items.map((p, i) => (
+                  <Card
+                    key={i}
+                    title={<>{p.name || 'Novo produto'}<small className="muted">{p.price != null ? ` · R$ ${p.price}` : ''}{p.active === false ? ' · desligado' : ''}{p.duration_days ? ` · dura ${p.duration_days} dias` : ''}</small></>}
+                    onRemove={() => setCat({ items: cat.items.filter((_, j) => j !== i) })}
+                    onUp={i > 0 ? () => setCat({ items: move(cat.items, i, -1) }) : undefined}
+                    onDown={i < cat.items.length - 1 ? () => setCat({ items: move(cat.items, i, 1) }) : undefined}
+                  >
+                    <details className="fu-box">
+                      <summary>Editar</summary>
+                      <label className="f f-check">
+                        <input type="checkbox" checked={p.active !== false} onChange={(e) => setItem(i, { active: e.target.checked })} />
+                        Ligado (a IA oferta e cita)
+                      </label>
+                      <div className="grid2">
+                        <Text label="Nome" value={p.name} onChange={(v) => setItem(i, { name: v })} />
+                        <Text label="Id" value={p.id} onChange={(v) => setItem(i, { id: v.trim() })} hint="Interno, sem espaço. Não mude depois de usar." />
+                      </div>
+                      <Text label="Link de compra" value={p.url} onChange={(v) => setItem(i, { url: v || null })} placeholder="https://loja.com/produto" />
+                      <div className="grid2">
+                        <Num label="Preço (R$)" value={p.price} onChange={(v) => setItem(i, { price: v })} />
+                        <Text label="Observação de preço" value={p.price_note} onChange={(v) => setItem(i, { price_note: v || null })} placeholder="ex: 3 por R$ 250" />
+                      </div>
+                      <div className="grid2">
+                        <Text label="Embalagem" value={p.package} onChange={(v) => setItem(i, { package: v || null })} placeholder="60 cápsulas" />
+                        <Text label="Modo de uso" value={p.dose} onChange={(v) => setItem(i, { dose: v || null })} placeholder="2 cápsulas ao dia" />
+                      </div>
+                      <div className="grid2">
+                        <Num label="Duração de 1 unidade (dias)" value={p.duration_days} onChange={(v) => setItem(i, { duration_days: v })}
+                          hint="Ex: 60 cápsulas, 2 ao dia = 30. Vazio = sem aviso de recompra." />
+                        <Num label="Avisar quantos dias antes" value={p.remind_days_before} onChange={(v) => setItem(i, { remind_days_before: v })} hint="Vazio = padrão do catálogo." />
+                      </div>
+                      <Text label="Resumo (sempre no prompt)" value={p.summary} onChange={(v) => setItem(i, { summary: v || null })} placeholder="Para que serve e para quem, em uma frase" />
+                      <Area label="Descrição completa" rows={6} value={p.details} onChange={(v) => setItem(i, { details: v || null })}
+                        hint="Benefícios, composição, diferenciais. Entra no prompt só quando o produto está em pauta." />
+                      <Text label="Foto (URL)" value={p.image} onChange={(v) => setItem(i, { image: v || null })} hint="A IA pode enviar a foto quando a pessoa quiser ver o produto." />
+                      {p.image && <img src={p.image} alt="" style={{ maxWidth: 120, borderRadius: 8 }} />}
+                      <Text label="Palavras-chave" value={(p.keywords ?? []).join(', ')} onChange={(v) => setItem(i, { keywords: v.split(',').map((x) => x.trim()).filter(Boolean) })}
+                        hint="Separadas por vírgula. Como a pessoa chama o produto (ex: beta d, betad). O nome curto já conta." />
+                    </details>
+                  </Card>
+                ))}
+                <button className="btn add" onClick={() => setCat({ items: [...cat.items, { id: newId(), name: '', active: true }] })}>+ Adicionar produto</button>
+              </>
+            );
+          })()}
 
           {section === 'followup' && (
             <>
