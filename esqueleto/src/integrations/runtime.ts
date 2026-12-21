@@ -516,8 +516,16 @@ export function createRuntime(deps: RuntimeDeps) {
     const phone = canonicalPhone(ev.contact?.phone ?? '');
     if (!phone) return;
     await withLock(`${kitKey}:${phone}`, async () => {
-      const s = await deps.sessions.get(liveSessionId(kitKey, phone));
-      if (!s || s.state.status !== 'active') return;
+      let s = await deps.sessions.get(liveSessionId(kitKey, phone));
+      if (!s) {
+        // a equipe falou primeiro (antes de qualquer mensagem do contato chegar ao motor): a conversa já
+        // nasce pausada, senão a IA entraria quando o contato respondesse
+        const { raw } = await deps.agentFor(kitKey);
+        const cfg = integrationOf(raw);
+        if (!cfg || cfg.channel !== 'sendgreen' || !allowedPhone(cfg, phone)) return;
+        s = await newSendgreenSession(kitKey, cfg, ev.contact, phone, ev.account?.provider ?? null);
+      }
+      if (s.state.status !== 'active') return;
       const base = await deps.baseContext(s);
       await base.store.saveState({ status: 'handed_off', handoffReason: 'human_takeover' });
       const who = ev.message?.sender_name ? `${ev.message.sender_name} respondeu` : 'a equipe respondeu pelo celular';
