@@ -178,7 +178,16 @@ export class RequiredFieldsStatus {
     return this.fields.filter((f) => filled(this.known[f.key])).map((f) => f.key);
   }
 
-  /** true = lead de formulário (pré-qualificado); false = lead frio (volume). */
+  /**
+   * Lead de formulário: veio com respostas do roteiro (fixadas no 1º turno em formKeys) ou com dados
+   * externos. Dado que a lead contou na conversa NÃO conta: senão o lead frio vira "formulário" assim que
+   * responde a primeira pergunta e a IA passa a pedir confirmação do "cadastro".
+   */
+  fromForm(): boolean {
+    return this.formKeys.size > 0 || Object.keys(this.unmatched()).length > 0;
+  }
+
+  /** true = lead de formulário (pré-qualificado); false = lead frio (volume). Só vale antes do 1º turno. */
   hasAnyKnownData(): boolean {
     return this.fields.some((f) => filled(this.known[f.key])) || Object.keys(this.unmatched()).length > 0;
   }

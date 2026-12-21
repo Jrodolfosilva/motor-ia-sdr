@@ -103,3 +103,16 @@ describe('importar etapas do Sendgreen', () => {
     expect(r.stage_map).toEqual({ novo_lead: '1', ia: '2', sem_interesse: '12' });
   });
 });
+
+describe('lead frio que já respondeu na conversa', () => {
+  it('continua no modo lead frio (não pede confirmação de "cadastro")', async () => {
+    const { buildResponderPrompt } = await import('../src/engine/agents/responder');
+    const a = { ...agent(), required_fields: [{ key: 'objetivo', label: 'Objetivo', question: 'O que busca?' }] };
+    const known = { objetivo: 'emagrecer' };
+    const cold = buildResponderPrompt(a, known, false, null, [], undefined, { formKeys: [], confirmedKeys: [] });
+    expect(cold).toContain('LEAD FRIO');
+    expect(cold).not.toContain('LEAD DE FORMULÁRIO');
+    const form = buildResponderPrompt(a, known, false, null, [], undefined, { formKeys: ['objetivo'], confirmedKeys: [] });
+    expect(form).toContain('LEAD DE FORMULÁRIO');
+  });
+});

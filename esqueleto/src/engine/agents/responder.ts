@@ -95,7 +95,10 @@ export function buildResponderPrompt(
 
   if (kit.company_info) parts.push(`Informações do escritório/empresa:\n${kit.company_info}`);
 
-  const cold = !new RequiredFieldsStatus(agent.required_fields, known, agent.required_documents).hasAnyKnownData();
+  // formKeys ainda não fixado (null): 1º turno, vale o que já se sabe; depois, só o que veio do formulário
+  const cold = progress.formKeys == null
+    ? !new RequiredFieldsStatus(agent.required_fields, known, agent.required_documents).hasAnyKnownData()
+    : !new RequiredFieldsStatus(agent.required_fields, known, agent.required_documents, progress).fromForm();
   const reception = receptionFor(agent, cold ? 'volume' : 'form');
   const st = phone ? stateFor(phone) : null;
   if (st && isFirstTurn && !reception.messages.length) {
@@ -105,7 +108,7 @@ export function buildResponderPrompt(
   parts.push('ARQUIVOS DA LEAD: mensagens entre colchetes como "[Imagem enviado pela lead - ...]" ou "[PDF enviado pela lead - ...]" são o que você viu na foto ou no PDF que ela mandou. Reaja como quem olhou o arquivo (ex: confirme a data que aparece nele, comemore o ultrassom), nunca diga que recebeu uma descrição ou um texto automático. Se o arquivo estiver pouco legível, peça com gentileza para reenviar.');
 
   const status = new RequiredFieldsStatus(agent.required_fields, known, agent.required_documents, progress);
-  parts.push(status.hasAnyKnownData()
+  parts.push(!cold
     ? 'MODO DE ATENDIMENTO - LEAD DE FORMULÁRIO (pré-qualificado): este lead já respondeu um formulário (anúncio/landing page). NÃO pergunte do zero o que já temos. Cumprimente sem usar nome, mostre em UMA mensagem curta os dados que vieram do formulário e peça para ela confirmar (ex: "Vi aqui que ..., confere?"). Depois da confirmação, o foco é pedir os DOCUMENTOS que comprovam essas informações, um por vez, explicando onde conseguir quando ela não souber. Perguntas que ainda faltam entram no meio, uma de cada vez.'
     : 'MODO DE ATENDIMENTO - LEAD FRIO (volume, sem cadastro): faça a pré-qualificação completa. Recepção calorosa, colete as PERGUNTAS do roteiro UMA por vez e, quando o caso fizer sentido, peça os DOCUMENTOS, um por vez.');
 
