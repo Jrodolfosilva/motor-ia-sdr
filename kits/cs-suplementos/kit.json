@@ -539,7 +539,7 @@
     },
     "provider": "together",
     "models": {
-      "responder": "deepseek-ai/DeepSeek-V4-Pro-0813",
+      "responder": "deepseek-ai/DeepSeek-V4.1-Flash",
       "extractor": "deepseek-ai/DeepSeek-V4.1-Flash",
       "qualifier": "deepseek-ai/DeepSeek-V4.1-Flash",
       "vision": "nvidia/NVIDIA-Nemotron-3.5-Super-VL"
