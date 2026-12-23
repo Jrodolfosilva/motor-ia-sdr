@@ -1,6 +1,9 @@
-// Custo das chamadas: preços oficiais do Together (GET /v1/models, US$ por 1M tokens)
+// Custo das chamadas: preços oficiais do Together (GET /v1/models, US$ por 1M tokens), tabela do Gemini
 // + câmbio USD→BRL (AwesomeAPI). Tudo em cache; se a consulta falhar, usa o último valor
 // conhecido ou o fallback (env USD_BRL).
+
+import { providerOf } from './endpoints';
+import { geminiPrice } from './geminiPrices';
 
 export interface ModelPrice {
   /** US$ por 1M tokens de entrada / saída / entrada em cache. */
@@ -61,7 +64,8 @@ export async function refreshFx(): Promise<void> {
   }
 }
 
-export const priceFor = (model: string) => prices.byModel.get(model) ?? null;
+export const priceFor = (model: string) =>
+  (providerOf(model) === 'google' ? geminiPrice(model) : prices.byModel.get(model) ?? null);
 export const fxInfo = () => ({ rate: fx.rate, source: fx.source, quotedAt: fx.quotedAt });
 export const pricesInfo = () => ({ loadedAt: prices.at ? new Date(prices.at).toISOString() : null, error: prices.error ?? null });
 
@@ -70,7 +74,10 @@ export function usageFromRaw(raw: any): Usage | null {
   const u = raw?.usage;
   if (!u) return null;
   const cached = Number(u.prompt_tokens_details?.cached_tokens ?? u.cached_tokens ?? 0) || 0;
-  return { input: Number(u.prompt_tokens) || 0, output: Number(u.completion_tokens) || 0, cached };
+  const input = Number(u.prompt_tokens) || 0;
+  // Gemini pode deixar o raciocínio (cobrado como saída) só no total
+  const output = Math.max(Number(u.completion_tokens) || 0, (Number(u.total_tokens) || 0) - input);
+  return { input, output, cached };
 }
 
 export function tokensCostUsd(model: string, u: Usage): number | null {

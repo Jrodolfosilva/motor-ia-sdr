@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import ReceptionEditor, { emptyReception, Slot } from './ReceptionEditor';
 import ExplanationEditor, { emptyExplanation } from './ExplanationEditor';
 import GuardrailsEditor, { emptyGuardrails } from './GuardrailsEditor';
@@ -70,6 +70,90 @@ function Text({ label, value, onChange, placeholder, hint }: {
       <input value={value ?? ''} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
       {hint && <small>{hint}</small>}
     </label>
+  );
+}
+
+// ---------- Modelos de IA (provedor sai do nome do modelo; ver providers/endpoints.ts no backend) ----------
+
+type AiProvider = 'together' | 'google';
+const providerOf = (model: string): AiProvider => (/^(models\/)?gemini-/i.test(model.trim()) ? 'google' : 'together');
+const AI_KEY_ENV: Record<AiProvider, string> = { together: 'TOGETHER_API_KEY', google: 'GEMINI_API_KEY' };
+const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-helium', 'gemini-4-neon'];
+const GOOGLE_DEFAULT = {
+  responder: 'gemini-3.8-flash', extractor: 'gemini-3.5-flash-lite', qualifier: 'gemini-3.5-flash-lite',
+  vision: 'gemini-3.8-flash', transcription: 'gemini-3.5-flash-lite',
+};
+const MODEL_ROLES = [
+  ['responder', 'Resposta (responder)', 'Escreve as mensagens para o lead.'],
+  ['extractor', 'Extração de dados (extractor)', 'Anota o que o lead respondeu.'],
+  ['qualifier', 'Classificação (qualifier)', 'Decide se o lead se qualifica.'],
+  ['vision', 'Leitura de foto e PDF (vision)', 'Precisa ser um modelo que lê imagem.'],
+  ['transcription', 'Transcrição de áudio', 'Vazio = Whisper no Together.'],
+] as const;
+
+function missingAiKeys(a: { model?: string; models?: Partial<Record<string, string>> }, keys: Record<AiProvider, boolean>): string[] {
+  const used = MODEL_ROLES.map(([r]) => a.models?.[r] || (r === 'transcription' ? '' : a.model ?? ''));
+  return (['together', 'google'] as const).filter((p) => !keys[p] && used.some((m) => providerOf(m) === p)).map((p) => AI_KEY_ENV[p]);
+}
+
+const TOGETHER_FLASH = 'deepseek-ai/DeepSeek-V4.1-Flash';
+const TOGETHER_VISION = 'nvidia/NVIDIA-Nemotron-3.5-Super-VL';
+type AiModels = { provider: string; model?: string; models?: Partial<Record<(typeof MODEL_ROLES)[number][0], string>> };
+const ALL_MODELS: Record<AiProvider, AiModels> = {
+  google: { provider: 'google', model: GOOGLE_DEFAULT.responder, models: GOOGLE_DEFAULT },
+  together: {
+    provider: 'together', model: TOGETHER_FLASH,
+    models: { responder: TOGETHER_FLASH, extractor: TOGETHER_FLASH, qualifier: TOGETHER_FLASH, vision: TOGETHER_VISION, transcription: '' },
+  },
+};
+
+/** Troca o provedor de todas as funções de uma vez (resposta, extração, classificação, imagem e áudio). */
+function ProviderForAll({ provider, model, models, keys, onChange }: AiModels & { keys: Record<AiProvider, boolean>; onChange: (v: AiModels) => void }) {
+  const used = new Set(MODEL_ROLES.map(([r]) => providerOf(models?.[r] || (r === 'transcription' ? '' : model ?? ''))));
+  const current = used.size > 1 ? 'mixed' : [...used][0];
+  const last = useRef<Partial<Record<string, AiModels>>>({}); // volta aos modelos de antes ao desfazer a troca
+  return (
+    <label className="f">
+      <span>Provedor da IA</span>
+      <select value={current} onChange={(e) => {
+        const next = e.target.value as AiProvider;
+        last.current[current] = { provider, model, models };
+        onChange(last.current[next] ?? ALL_MODELS[next]);
+      }}>
+        <option value="together">Together em tudo</option>
+        <option value="google">Google AI Studio em tudo (responder, ler imagem e transcrever áudio)</option>
+        {(current === 'mixed' || last.current.mixed) && <option value="mixed">Misturado (por função)</option>}
+      </select>
+      {current !== 'together' && !keys.google && <small>⚠️ GEMINI_API_KEY não definida no servidor: defina antes de salvar, senão a IA não responde.</small>}
+    </label>
+  );
+}
+
+function ModelPicker({ label, hint, value, inherited, suggest, togetherModel = TOGETHER_FLASH, keys, onChange }: {
+  label: string; hint: string; value: string | undefined; inherited?: string; suggest: string; togetherModel?: string;
+  keys: Record<AiProvider, boolean>; onChange: (v: string) => void;
+}) {
+  const provider = providerOf(value || inherited || '');
+  const last = useRef<Partial<Record<AiProvider, string>>>({}); // volta ao modelo anterior ao trocar de provedor e desistir
+  const list = useId();
+  return (
+    <div className="f">
+      <span>{label}</span>
+      <div className="model-pick">
+        <select aria-label={`${label}: provedor`} value={provider} onChange={(e) => {
+          const next = e.target.value as AiProvider;
+          last.current[provider] = value ?? '';
+          const inherits = !!inherited && providerOf(inherited) === next; // vazio já cai no provedor escolhido
+          onChange(last.current[next] || (next === 'google' ? suggest : inherits || !inherited ? '' : togetherModel));
+        }}>
+          <option value="together">Together</option>
+          <option value="google">Google AI Studio</option>
+        </select>
+        <input aria-label={`${label}: modelo`} value={value ?? ''} placeholder={inherited || 'padrão'} list={provider === 'google' ? list : undefined} onChange={(e) => onChange(e.target.value)} />
+        <datalist id={list}>{GEMINI_MODELS.map((m) => <option key={m} value={m} />)}</datalist>
+      </div>
+      <small>{hint}{!keys[provider] && ` ⚠️ ${AI_KEY_ENV[provider]} não definida no servidor.`}</small>
+    </div>
   );
 }
 
@@ -344,7 +428,7 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
             <button className={section === s.id ? 'on' : ''} onClick={() => setSection(s.id)}><s.icon size={16} strokeWidth={1.9} />{s.id === 'integracao' ? (a.integration?.channel === 'sendgreen' ? 'Sendgreen' : 'Fale Fácil + Bitrix') : s.label}</button>
           </div>
         ))}
-        {!loaded.hasApiKey && <div className="warn">TOGETHER_API_KEY não definida no backend. O simulador não vai conseguir chamar o LLM.</div>}
+        {admin && missingAiKeys(a, loaded.aiKeys).map((k) => <div key={k} className="warn">{k} não definida no servidor. As funções da IA que usam esse provedor não vão responder.</div>)}
       </aside>
 
       <TemplatesCtx.Provider value={a.templates ?? []}>
@@ -372,17 +456,14 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
               </label>
               <Area label="Informações da empresa (company_info)" rows={10} value={k.company_info} onChange={(v) => setKitInfo({ company_info: v })} hint="Vai no prompt do responder. Honorários, prazos, prova social etc." />
               {admin && <><h2>Modelos</h2>
+              <ProviderForAll provider={a.provider} model={a.model} models={a.models} keys={loaded.aiKeys} onChange={setAgent} />
+              <p className="muted">Se quiser misturar, troque só a função desejada. Depois de salvar, confira em Integração → Status da IA se todos respondem.</p>
               <div className="grid2">
-                <label className="f">
-                  <span>Provider</span>
-                  <select value={a.provider} onChange={(e) => setAgent({ provider: e.target.value })}>
-                    {['together', 'openai', 'anthropic', 'deepseek'].map((p) => <option key={p}>{p}</option>)}
-                  </select>
-                  <small>O simulador hoje só implementa Together (openaiCompatible).</small>
-                </label>
-                <Text label="Modelo padrão (fallback)" value={a.model} onChange={(v) => setAgent({ model: v || undefined })} />
-                {(['responder', 'extractor', 'qualifier', 'vision'] as const).map((role) => (
-                  <Text key={role} label={`Modelo: ${role}`} value={a.models?.[role]} onChange={(v) => setAgent({ models: { ...a.models, [role]: v } })} />
+                <ModelPicker label="Modelo padrão" hint="Usado na função que estiver vazia." value={a.model} suggest={GOOGLE_DEFAULT.responder} keys={loaded.aiKeys} onChange={(v) => setAgent({ model: v || undefined })} />
+                {MODEL_ROLES.map(([role, label, hint]) => (
+                  <ModelPicker key={role} label={label} hint={hint} value={a.models?.[role]} suggest={GOOGLE_DEFAULT[role]} keys={loaded.aiKeys}
+                    inherited={role === 'transcription' ? undefined : a.model}
+                    togetherModel={role === 'vision' ? TOGETHER_VISION : undefined} onChange={(v) => setAgent({ models: { ...a.models, [role]: v } })} />
                 ))}
               </div></>}
               <h2>Limites</h2>

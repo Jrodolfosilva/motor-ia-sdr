@@ -35,7 +35,7 @@ export interface RuntimeDeps {
   scheduleTurn(s: Session, delayMs: number): void;
   /** Recalcula o próximo follow-up e grava/publica a sessão. */
   afterSend(s: Session): Promise<void>;
-  transcribe(audio: Buffer, mime: string): Promise<{ text: string | null; seconds?: number | null; model?: string }>;
+  transcribe(kitKey: string, audio: Buffer, mime: string): Promise<{ text: string | null; seconds?: number | null; model?: string }>;
 }
 
 /** O Fale Fácil posta a mídia no chat do Bitrix uns segundos depois do webhook: tenta algumas vezes. */
@@ -375,7 +375,7 @@ export function createRuntime(deps: RuntimeDeps) {
       const f = await fetchMedia(msg.media?.mime ?? 'audio/ogg');
       const m = push({ type: 'audio', mediaPath: f?.path ?? null });
       if (f) {
-        const t = await deps.transcribe(f.data, f.mime);
+        const t = await deps.transcribe(kitKey, f.data, f.mime);
         m.transcript = t.text;
         if (t.seconds) s.audioUsage.push({ model: t.model ?? 'whisper', seconds: t.seconds, messageId: m.id });
       }

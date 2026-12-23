@@ -12,7 +12,7 @@ export default function CostPanel({ cost }: { cost: SessionCost }) {
       <div className="card-head">
         <div>
           <h2>Custo da conversa</h2>
-          <p>Preços oficiais do Together, convertidos pelo câmbio do dia.</p>
+          <p>Preços oficiais dos provedores, convertidos pelo câmbio do dia.</p>
         </div>
       </div>
 
@@ -47,7 +47,7 @@ export default function CostPanel({ cost }: { cost: SessionCost }) {
       ) : <p className="empty">Nenhuma chamada ainda.</p>}
 
       {totals.unpriced.length > 0 && (
-        <div className="cost-warn">Sem preço na tabela do Together: {[...new Set(totals.unpriced)].join(', ')} (contado como R$ 0).</div>
+        <div className="cost-warn">Sem preço na tabela: {[...new Set(totals.unpriced)].join(', ')} (contado como R$ 0).</div>
       )}
       {prices.error && <div className="cost-warn">Não consegui atualizar a tabela de preços: {prices.error}</div>}
 

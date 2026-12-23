@@ -1,6 +1,6 @@
 # Deploy no Easypanel (serviço Compose, fonte Git).
 # Sem portas publicadas no host: o domínio do Easypanel aponta para app:3000.
-# Variáveis (aba Environment do serviço): TOGETHER_API_KEY, MINIO_ROOT_USER, MINIO_ROOT_PASSWORD.
+# Variáveis (aba Environment do serviço): TOGETHER_API_KEY, GEMINI_API_KEY (opcional, Google AI Studio), MINIO_ROOT_USER, MINIO_ROOT_PASSWORD.
 
 services:
   app:
@@ -11,6 +11,7 @@ services:
       - "3000"
     environment:
       TOGETHER_API_KEY: ${TOGETHER_API_KEY}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       MONGO_URL: mongodb://mongo:27017/hub_ia
       REDIS_URL: redis://redis:6379
       MINIO_ENDPOINT: minio

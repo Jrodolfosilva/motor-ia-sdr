@@ -26,6 +26,13 @@ Uma resposta pode ter **texto + várias tool calls ao mesmo tempo** (ex.: respon
 - **Timeout 20s, retry 2x com 1s** em timeout/conexão, 429 e 5xx. (No bench, 1 timeout a cada 40 chamadas no Together; sem retry o lead recebia fallback.)
 - Dica Node: dá pra usar o SDK `openai` com `baseURL` trocado para Together/DeepSeek.
 
+## Google AI Studio (Gemini)
+- Mesmo formato chat-completions: `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`, chave `GEMINI_API_KEY`.
+- O provedor sai do nome do modelo (`gemini-…` = Google, resto = Together; `providers/endpoints.ts`): cada função do agente pode usar um provedor diferente.
+- `reasoning_effort: low`; `enum` só em campos de texto (`geminiSchema`).
+- Áudio: `models/{modelo}:generateContent` com o arquivo em `inlineData`.
+- Preços: tabela manual em `providers/geminiPrices.ts`.
+
 ## Anthropic
 - `POST https://api.anthropic.com/v1/messages`, headers `x-api-key`, `anthropic-version`.
 - `max_tokens: 1024`.

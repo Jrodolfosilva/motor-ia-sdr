@@ -97,7 +97,7 @@ export default function CostEstimator({ agentKey }: { agentKey: string }) {
   }, [base, conversas, leadTurns, aiReplies, files, audioMin, margin]);
 
   if (error) return <section className="card"><div className="alert danger">Não consegui carregar os preços: {error}</div></section>;
-  if (!base || !calc) return <section className="card"><p className="empty">Carregando preços do Together…</p></section>;
+  if (!base || !calc) return <section className="card"><p className="empty">Carregando preços…</p></section>;
 
   const missing = Object.values(base.models).filter((x) => !x.price).map((x) => x.model);
 
@@ -107,7 +107,7 @@ export default function CostEstimator({ agentKey }: { agentKey: string }) {
         <div className="card-head">
           <div>
             <h2>Quanto custam as conversas</h2>
-            <p>Com base numa conversa real medida no motor. Preços oficiais do Together e câmbio do dia.</p>
+            <p>Com base numa conversa real medida no motor. Preços oficiais dos provedores e câmbio do dia.</p>
           </div>
           <button className="btn small" onClick={load} disabled={loading}><RefreshCw size={14} /> Atualizar preços</button>
         </div>
@@ -165,7 +165,7 @@ export default function CostEstimator({ agentKey }: { agentKey: string }) {
           </div>
         </div>
         <div className="est-fx">US$ 1 = R$ {calc.rate.toLocaleString('pt-BR', { minimumFractionDigits: 4 })} · {base.fx.source}</div>
-        {missing.length > 0 && <div className="cost-warn">Sem preço no Together para: {missing.join(', ')} (contado como R$ 0).</div>}
+        {missing.length > 0 && <div className="cost-warn">Sem preço na tabela para: {missing.join(', ')} (contado como R$ 0).</div>}
       </section>
 
       <section className="card">

@@ -1,10 +1,12 @@
-// OpenAI / Together / DeepSeek: mesmo formato chat-completions.
+// OpenAI / Together / DeepSeek / Google (Gemini): mesmo formato chat-completions.
 import type { ChatMessage, LlmProvider, LlmResult, ToolDef } from '../engine/types';
+import { extraParams, PROVIDERS } from './endpoints';
 
 const ENDPOINTS = {
   openai: 'https://api.openai.com/v1/chat/completions',
-  together: 'https://api.together.xyz/v1/chat/completions',
+  together: PROVIDERS.together.chatUrl,
   deepseek: 'https://api.deepseek.com/chat/completions',
+  google: PROVIDERS.google.chatUrl,
 } as const;
 
 // Modelos com raciocínio (ex: DeepSeek V4 Pro) levam 30s+ num prompt grande sem cache: 20s cortava
@@ -20,6 +22,18 @@ function toOpenAiContent(c: ChatMessage['content']) {
   return c.map((p) => (p.type === 'text'
     ? { type: 'text', text: p.text }
     : { type: 'image_url', image_url: { url: `data:${p.mime};base64,${p.data}` } }));
+}
+
+/** Gemini só aceita `enum` em texto: nos outros tipos os valores vão na descrição (o motor já valida a resposta). */
+export function geminiSchema(schema: any): any {
+  if (Array.isArray(schema)) return schema.map(geminiSchema);
+  if (!schema || typeof schema !== 'object') return schema;
+  const out: any = Object.fromEntries(Object.entries(schema).map(([k, v]) => [k, k === 'enum' ? v : geminiSchema(v)]));
+  if (Array.isArray(out.enum) && out.type !== 'string') {
+    out.description = `${out.description ?? ''} Valores aceitos: ${out.enum.join(', ')}.`.trim();
+    delete out.enum;
+  }
+  return out;
 }
 
 async function postWithRetry(url: string, apiKey: string, body: unknown, timeoutMs = TIMEOUT_MS): Promise<any> {
@@ -53,6 +67,7 @@ export function openAiCompatible(provider: keyof typeof ENDPOINTS): LlmProvider 
     async chat({ apiKey, model, messages, system, tools = [], temperature, timeoutMs }): Promise<LlmResult> {
       const payload: Record<string, unknown> = {
         model,
+        ...(provider === 'google' ? extraParams('google') : {}),
         messages: [
           ...(system ? [{ role: 'system', content: system }] : []),
           ...messages.map((m) => ({ role: m.role, content: toOpenAiContent(m.content) })),
@@ -60,7 +75,7 @@ export function openAiCompatible(provider: keyof typeof ENDPOINTS): LlmProvider 
       };
       if (temperature !== undefined) payload.temperature = temperature;
       if (tools.length) {
-        payload.tools = tools.map((t: ToolDef) => ({ type: 'function', function: t }));
+        payload.tools = tools.map((t: ToolDef) => ({ type: 'function', function: provider === 'google' ? { ...t, parameters: geminiSchema(t.parameters) } : t }));
       }
 
       const raw = await postWithRetry(ENDPOINTS[provider], apiKey, payload, timeoutMs);

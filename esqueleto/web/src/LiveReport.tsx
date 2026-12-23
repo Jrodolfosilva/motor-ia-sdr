@@ -144,7 +144,7 @@ export function AiHealthCard({ agentKey }: { agentKey: string }) {
         <ul className="ai-health-list">
           {h.models.map((m) => (
             <li key={m.model}>
-              {m.ok ? '🟢' : '🔴'} <code>{m.model}</code> <small className="muted">({m.roles.join(', ')}) · {m.ms} ms</small>
+              {m.ok ? '🟢' : '🔴'} <code>{m.model}</code> <small className="muted">({m.provider}: {m.roles.join(', ')}) · {m.ms} ms</small>
               {!m.ok && <div className="error">{m.detail}</div>}
             </li>
           ))}

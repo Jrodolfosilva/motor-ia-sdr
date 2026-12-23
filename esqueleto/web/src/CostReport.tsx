@@ -181,7 +181,7 @@ export default function CostReport({ agentKey }: { agentKey: string }) {
               <tfoot><tr><td>Total</td><td /><td className="num">{nf(t.input)}</td><td className="num">{nf(t.output)}</td><td className="num">{brl(t.brl)}</td><td /></tr></tfoot>
             </table>
           ) : <p className="empty">Nenhuma chamada de IA no período.</p>}
-          {rep.unpriced.length > 0 && <div className="cost-warn">Sem preço na tabela do Together: {rep.unpriced.join(', ')} (contado como R$ 0).</div>}
+          {rep.unpriced.length > 0 && <div className="cost-warn">Sem preço na tabela: {rep.unpriced.join(', ')} (contado como R$ 0).</div>}
           {rep.prices.error && <div className="cost-warn">Não consegui atualizar a tabela de preços: {rep.prices.error}</div>}
 
           {rep.byDay.length > 1 && (

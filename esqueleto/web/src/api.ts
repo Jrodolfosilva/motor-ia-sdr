@@ -286,7 +286,7 @@ export interface LiveLogMessage { role: 'user' | 'assistant' | 'event'; type: st
 export interface LiveLog extends LiveLogSummary { messages: LiveLogMessage[] }
 export interface AiHealth {
   ok: boolean; checkedAt: string; mongo: boolean; redis: boolean;
-  models: { model: string; roles: string[]; status: string; ok: boolean; ms: number; detail: string }[];
+  models: { model: string; provider: string; roles: string[]; status: string; ok: boolean; ms: number; detail: string }[];
 }
 export type CostOutcome = 'qualified' | 'disqualified' | 'team' | 'open' | 'no_reply';
 
@@ -383,7 +383,7 @@ export interface KitFile {
     system_prompt_file?: string;
     provider: string;
     model?: string;
-    models?: Partial<Record<'responder' | 'extractor' | 'qualifier' | 'vision', string>>;
+    models?: Partial<Record<'responder' | 'extractor' | 'qualifier' | 'vision' | 'transcription', string>>;
     greeting_example?: string | null;
     consent_message?: string | null;
     fallback_message?: string | null;
@@ -443,7 +443,8 @@ export interface AgentConfig {
   key: string;
   publicLink: PublicLink;
   kitPath: string;
-  hasApiKey: boolean;
+  /** Quais chaves de IA existem no servidor. */
+  aiKeys: Record<'together' | 'google', boolean>;
   kit: KitFile;
   system_prompt: string;
   crmEvents?: CrmEventDef[];

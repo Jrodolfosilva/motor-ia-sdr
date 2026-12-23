@@ -1,6 +1,6 @@
 // Tipos centrais do motor. Nada aqui depende de Express, banco ou WhatsApp.
 
-export type ProviderName = 'together' | 'openai' | 'anthropic' | 'deepseek';
+export type ProviderName = 'together' | 'google' | 'openai' | 'anthropic' | 'deepseek';
 export type ModelRole = 'responder' | 'extractor' | 'qualifier' | 'vision';
 
 /** PERGUNTA do roteiro: dado que o lead informa por texto. */
@@ -332,7 +332,8 @@ export interface Agent {
   provider: ProviderName;
   apiKey: string;
   model: string;
-  models?: Partial<Record<ModelRole, string>>;
+  /** Modelo por função; `transcription` vazio = TRANSCRIBE_MODEL. */
+  models?: Partial<Record<ModelRole | 'transcription', string>>;
   system_prompt: string;
   /** Recepção por cenário. Ausente = derivada de greeting_example/consent_message (formato antigo). */
   reception?: Reception | null;

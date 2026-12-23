@@ -11,7 +11,8 @@ import { modelFor, type Agent, type MediaAnalyzerPort } from './engine/types';
 import { intake, runTurn } from './engine/runTurn';
 import { nextFollowup, runFollowup } from './engine/followup';
 import { PlaygroundSessionModel } from './db/models/PlaygroundSession';
-import { openAiCompatible } from './providers/openaiCompatible';
+import { apiKeyOf, providerOf } from './providers/endpoints';
+import { routedLlm } from './providers/registry';
 import { appendUser, buildSimulatorContext, createSession, type Session, type SimMessage } from './adapters/simulator';
 import { extForMime, transcribe, TRANSCRIBE_MODEL } from './providers/transcribe';
 import { audioCostUsd, fxInfo, priceFor, pricesInfo, refreshFx, refreshPrices, tokensCostUsd, usageFromRaw } from './providers/pricing';
@@ -64,8 +65,10 @@ function kitToAgent(raw: Record<string, any>, apiKey: string): Agent {
 // Agentes: vários no MongoDB (coleção kits), cada conversa usa o agente em que foi criada.
 // Banco vazio → importa este kit.json como agente inicial.
 const KIT_SEED = process.env.KIT_PATH ?? join(__dirname, '../../kits/grupo-prev/kit.json');
-const API_KEY = process.env.TOGETHER_API_KEY ?? '';
-const llm = openAiCompatible('together');
+const API_KEY = apiKeyOf('together');
+/** Escolhe o provedor (Together ou Google) pelo modelo de cada função. */
+const llm = routedLlm();
+const transcribeModelOf = (agent: Agent) => agent.models?.transcription?.trim() || TRANSCRIBE_MODEL;
 
 interface LoadedAgent { raw: Record<string, any>; agent: Agent; vision: MediaAnalyzerPort }
 const loaded = new Map<string, Promise<LoadedAgent>>();
@@ -202,7 +205,7 @@ async function agentPayload(key: string, user?: AuthUser | null) {
   const { system_prompt: systemPrompt = '', ...agentRest } = raw.agent ?? {};
   if (!isAdminUser(user)) for (const f of AI_FIELDS) delete (agentRest as Record<string, unknown>)[f];
   return {
-    key, kitPath: `mongodb/kits/${key}`, hasApiKey: API_KEY !== '',
+    key, kitPath: `mongodb/kits/${key}`, aiKeys: { together: apiKeyOf('together') !== '', google: apiKeyOf('google') !== '' },
     kit: { ...raw, agent: agentRest }, system_prompt: systemPrompt, crmEvents: CRM_EVENTS,
     publicLink: await getPublicLink(key),
   };
@@ -234,7 +237,11 @@ app.get('/api/agents/:key/health', wrap(async (req, res) => {
   const { agent } = await agentFor(String(req.params.key));
   const roles = ['responder', 'extractor', 'qualifier', 'vision'] as const;
   const [ai, redisOk] = await Promise.all([
-    aiHealth(API_KEY, Object.fromEntries(roles.map((r) => [r, modelFor(agent, r)]))),
+    aiHealth({
+      ...Object.fromEntries(roles.map((r) => [r, modelFor(agent, r)])),
+      // Whisper não responde no chat: só o Gemini entra no ping
+      ...(providerOf(transcribeModelOf(agent)) === 'google' ? { transcription: transcribeModelOf(agent) } : {}),
+    }),
     redis.ping().then((x) => x === 'PONG').catch(() => false),
   ]);
   res.json({ ...ai, ok: ai.ok && redisOk && mongoose.connection.readyState === 1, mongo: mongoose.connection.readyState === 1, redis: redisOk });
@@ -373,7 +380,7 @@ app.get('/api/cost/baseline', wrap(async (req, res) => {
     extractor: modelFor(agent, 'extractor'),
     responder: modelFor(agent, 'responder'),
     vision: modelFor(agent, 'vision'),
-    transcription: TRANSCRIBE_MODEL,
+    transcription: transcribeModelOf(agent),
   };
   res.json({
     fx: fxInfo(),
@@ -663,9 +670,11 @@ const runtime = createRuntime({
     await planFollowup(s).catch((e) => console.error('follow-up: falha ao agendar', e));
     publish(s);
   },
-  async transcribe(audio, mime) {
-    const t = await transcribe(API_KEY, audio, mime);
-    return { text: t.text, seconds: t.seconds, model: TRANSCRIBE_MODEL };
+  async transcribe(kitKey, audio, mime) {
+    const model = transcribeModelOf((await agentFor(kitKey)).agent);
+    const t = await transcribe(audio, mime, model);
+    if (t.error) console.warn(`[transcrição ${kitKey}] ${model}: ${t.error}`);
+    return { text: t.text, seconds: t.seconds, model };
   },
 });
 app.use(runtime.router);
@@ -737,10 +746,11 @@ app.post('/api/sessions/:id/audio', express.raw({ type: () => true, limit: '25mb
   msg.transcribing = true;
   publish(s);
 
-  const t = await transcribe(API_KEY, audio, mime);
+  const model = transcribeModelOf((await agentFor(s.agentId)).agent);
+  const t = await transcribe(audio, mime, model);
   msg.transcribing = false;
   msg.transcript = t.text;
-  if (t.seconds) s.audioUsage.push({ model: TRANSCRIBE_MODEL, seconds: t.seconds, messageId: msg.id });
+  if (t.seconds) s.audioUsage.push({ model, seconds: t.seconds, messageId: msg.id });
   if (!t.text) {
     await (await contextFor(s)).pipeline.emitEvent({ kind: 'info', message: `Não consegui transcrever o áudio (${t.error}).` });
   }

@@ -332,6 +332,9 @@ pre { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; backgroun
 .mono { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12.5px; }
 textarea.prompt { min-height: calc(100vh - 360px); line-height: 1.5; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.model-pick { display: flex; gap: 8px; }
+.model-pick select { flex: 0 0 150px; width: 150px; }
+.model-pick input { flex: 1; min-width: 0; }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 16px; }
 .item { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px 16px 2px; margin-bottom: 12px; }
 .item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; font-size: 14.5px; }

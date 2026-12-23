@@ -120,7 +120,8 @@ export function createMediaAnalyzer(llm: LlmProvider, files: MediaFiles): MediaA
         const parsed = parseAnalysis(res.text, documentTypes(agent));
         const log: CallLog = { step: 'vision', systemPrompt: system, model, raw: res.raw };
         return parsed ? { ...parsed, fonte, modelo: model, log } : null;
-      } catch {
+      } catch (e) {
+        console.warn(`[visão] ${agent.id}: ${(e as Error).message.slice(0, 300)}`);
         return null;
       }
     },
