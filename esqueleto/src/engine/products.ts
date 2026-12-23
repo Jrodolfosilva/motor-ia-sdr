@@ -64,6 +64,8 @@ function productLine(p: Product, canPhoto: boolean): string {
   return `- [${p.id}] ${p.name}${p.summary ? ` - ${p.summary}` : ''}${bits.length ? `\n    ${bits.join(' | ')}` : ''}`;
 }
 
+const SUPPLEMENT_DISCLAIMER = 'Suplemento não é remédio: não prometa cura nem trate doença. Se a pessoa tiver condição de saúde, gestação ou usar medicamento, recomende conversar com o médico ou nutricionista antes.';
+
 /** Bloco do catálogo para o prompt do responder. null = agente sem produtos. */
 export function productsBlock(agent: Agent, history: ChatMessage[], sentMediaIds: string[] = []): string | null {
   const products = activeProducts(agent);
@@ -74,8 +76,9 @@ export function productsBlock(agent: Agent, history: ChatMessage[], sentMediaIds
   const parts = [
     '### CATÁLOGO DE PRODUTOS',
     'Estes são os ÚNICOS produtos que vendemos. Use só estas informações: nunca invente preço, composição, benefício, prazo ou promoção. Se não souber algo do produto, diga que vai confirmar com a equipe.',
-    'Suplemento não é remédio: não prometa cura nem trate doença. Se a pessoa tiver condição de saúde, gestação ou usar medicamento, recomende conversar com o médico ou nutricionista antes.',
-    'Para COMPRAR: mande o link de compra do produto (a pessoa finaliza no site). Mande o link quando ela quiser comprar ou pedir, um produto por vez, sem empurrar link antes da hora.',
+    (agent.kit.products?.disclaimer ?? SUPPLEMENT_DISCLAIMER).trim(),
+    // catálogo sem página de compra (venda por orçamento): não há link para mandar
+    products.some((p) => p.url) ? 'Para COMPRAR: mande o link de compra do produto (a pessoa finaliza no site). Mande o link quando ela quiser comprar ou pedir, um produto por vez, sem empurrar link antes da hora.' : '',
     products.map((p) => productLine(p, canPhoto(p))).join('\n'),
   ];
   const notes = agent.kit.products?.sales_notes?.trim();
@@ -83,7 +86,7 @@ export function productsBlock(agent: Agent, history: ChatMessage[], sentMediaIds
   if (focus.length) {
     parts.push(`DETALHES DOS PRODUTOS EM PAUTA NA CONVERSA (use para responder dúvidas; não cole o texto, resuma no seu tom):\n${focus.map((p) => `## ${p.name}\n${p.details!.trim()}`).join('\n\n')}`);
   }
-  return parts.join('\n');
+  return parts.filter(Boolean).join('\n');
 }
 
 /** Produtos com foto ainda não enviada nesta conversa. */

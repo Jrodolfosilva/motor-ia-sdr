@@ -54,6 +54,7 @@ export default function SendgreenIntegration({ agentKey, cfg, set, info, setInfo
   const saveSecret = (k: SecretKey) => async (v: string) => run('secret', async () => setInfo(await api.saveSecrets(agentKey, { [k]: v })));
   const loadCatalog = () => run('catalog', async () => setCatalog(await api.sendgreenCatalog(agentKey)));
   const setMap = (i: number, patch: Partial<FieldMapping>) => set({ field_map: cfg.field_map.map((m, j) => (j === i ? { ...m, ...patch } : m)) });
+  const entry = cfg.entry_stages ?? [];
   const stageName = (id: string) => catalog?.stages.find((s) => String(s.id) === id)?.name ?? `#${id}`;
 
   return (
@@ -130,6 +131,26 @@ export default function SendgreenIntegration({ agentKey, cfg, set, info, setInfo
           </label>
         ))}
       </div>
+
+      <h4>Etapas de entrada (só lead novo)</h4>
+      <p className="muted">
+        Etapa onde o Sendgreen põe o contato novo. A IA pega daqui só quem entrou depois do contato informado abaixo;
+        os cards antigos continuam com a equipe. Para a IA atender um contato antigo, arraste o card para a etapa da IA.
+      </p>
+      <div className="int-checks">
+        {(catalog?.stages.map((s) => ({ id: String(s.id), name: s.name })) ?? entry.map((id) => ({ id, name: stageName(id) }))).filter((c) => !cfg.active_stages.includes(c.id)).map((c) => (
+          <label key={c.id} className="f f-check">
+            <input type="checkbox" checked={entry.includes(c.id)}
+              onChange={(e) => set({ entry_stages: e.target.checked ? [...entry, c.id] : entry.filter((x) => x !== c.id) })} />
+            {c.name}
+          </label>
+        ))}
+      </div>
+      <label className="f f-num">
+        <span>ID do último contato antigo</span>
+        <input type="number" min={0} value={cfg.entry_min_contact_id ?? ''} onChange={(e) => set({ entry_min_contact_id: e.target.value === '' ? null : Number(e.target.value) })} />
+        <small>Contatos com ID maior que este são novos. Vazio = a IA não pega ninguém das etapas de entrada.</small>
+      </label>
 
       <h4>Etiqueta do agente → etiqueta do chat no Sendgreen</h4>
       <div className="crm-table">

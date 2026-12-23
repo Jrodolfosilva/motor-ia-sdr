@@ -975,6 +975,8 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
                 </label>
                 <Area label="Orientações de venda" rows={4} value={cat.sales_notes} onChange={(v) => setCat({ sales_notes: v || null })}
                   hint="Frete, formas de pagamento, combos, quando sugerir outro produto, o que não falar. A IA segue isso ao vender." />
+                <Area label="Aviso obrigatório sobre os produtos" rows={2} value={cat.disclaimer} onChange={(v) => setCat({ disclaimer: v ?? '' })}
+                  hint="Nunca preenchido = aviso padrão de suplemento alimentar (não é remédio). Apague o texto para não usar aviso." />
                 <Num label="Recompra: avisar quantos dias antes de acabar (padrão)" value={cat.remind_days_before} onChange={(v) => setCat({ remind_days_before: v })}
                   hint="Vale para produto sem prazo próprio. Vazio = 5 dias." />
                 {cat.items.map((p, i) => (

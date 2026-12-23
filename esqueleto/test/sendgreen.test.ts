@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Agent } from '../src/engine/types';
 import { buildSimulatorContext, createSession } from '../src/adapters/simulator';
 import { normalizeApiUrl, sendgreen, sendgreenInbound, validSignature, type Sendgreen, type SendgreenContact, type SendgreenEvent } from '../src/integrations/sendgreen';
-import { buildSendgreenContext, sendgreenKnownFields } from '../src/integrations/sendgreenLive';
+import { buildSendgreenContext, inAiStage, sendgreenKnownFields } from '../src/integrations/sendgreenLive';
 import { defaultIntegration, type IntegrationConfig } from '../src/integrations/types';
 
 const noVision = { supports: () => false, analyze: async () => null };
@@ -142,5 +142,25 @@ describe('Sendgreen: conversa real', () => {
     expect(await ctx.channel.canSendFreeText!()).toBe(true);
     s.live!.provider = 'meta';
     expect(await ctx.channel.canSendFreeText!()).toBe(false); // nenhuma mensagem da lead ainda
+  });
+
+  it('etapa de entrada: só contato novo; card antigo fica com a equipe', () => {
+    const c = cfg({ entry_stages: ['72'], entry_min_contact_id: 4026 });
+    const at = (id: number, stage: number) => contact({ id, kanban_stage: { id: stage, name: '' } });
+    expect(inAiStage(at(4027, 72), c)).toBe(true);
+    expect(inAiStage(at(4026, 72), c)).toBe(false);
+    expect(inAiStage(at(100, 10), c)).toBe(true); // arrastado para a etapa da IA: vale mesmo antigo
+    expect(inAiStage(at(4027, 73), c)).toBe(false);
+    expect(inAiStage(at(4027, 72), cfg({ entry_stages: ['72'] }))).toBe(false); // sem o id de corte não pega ninguém
+    expect(inAiStage(at(4027, 72), cfg({ active_stages: [], entry_stages: ['72'], entry_min_contact_id: 4026 }))).toBe(true);
+  });
+
+  it('equipe assumiu no meio do turno: nada mais sai para o cliente', async () => {
+    const { ctx, calls, s } = liveCtx(contact());
+    s.live!.humanTookOver = true;
+    await ctx.channel.sendText('resposta atrasada');
+    expect(calls.some((x) => x[0] === 'sendText')).toBe(false);
+    expect(s.messages).toHaveLength(0);
+    expect(await ctx.pipeline.isInOnboarding()).toBe(false);
   });
 });

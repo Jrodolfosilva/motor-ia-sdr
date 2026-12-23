@@ -34,7 +34,7 @@ const appendPresence = (agent: Agent) => agent.reception ? agent.reception.appen
 
 /** Como a mensagem aparece para a IA (histórico/prompt). */
 export function receptionLine(m: ReceptionMessage): string {
-  if (m.kind === 'text') return m.text ?? '';
+  if (m.kind === 'text') return (m.text ?? '').replaceAll(QUESTIONS_MARK, '(lista numerada das perguntas do roteiro que faltavam)');
   const what = m.kind === 'audio' ? 'Áudio' : 'Vídeo';
   return `[${what} gravado pela atendente${m.transcript?.trim() ? `: "${m.transcript.trim()}"` : ''}]`;
 }
@@ -100,6 +100,16 @@ export function explanationMessages(agent: Agent, known: Record<string, unknown>
   if (!ex?.enabled) return [];
   const variant = (ex.variants ?? []).find((v) => v.messages?.some((m) => m && hasContent(m)) && rulesMatch(v.when, known, now));
   return (variant ? variant.messages : ex.messages).filter((m) => m && hasContent(m));
+}
+
+/** Marcador no texto da explicação: vira a lista numerada das perguntas do roteiro que ainda faltam. */
+export const QUESTIONS_MARK = '{perguntas}';
+
+/** Troca {perguntas} pela lista do que falta (o que a lead já contou não é perguntado de novo). */
+export function fillQuestions(messages: ReceptionMessage[], questions: { question: string }[]): ReceptionMessage[] {
+  const num = (n: number) => (n < 10 ? `${n}\uFE0F\u20E3` : `${n}.`);
+  const list = questions.map((q, i) => `${num(i + 1)} ${q.question.trim()}`).join('\n\n');
+  return messages.map((m) => (m.text?.includes(QUESTIONS_MARK) ? { ...m, text: m.text.replaceAll(QUESTIONS_MARK, () => list).trim() } : m));
 }
 
 /** Perguntas que precisam estar resolvidas para a explicação disparar. */

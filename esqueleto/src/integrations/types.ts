@@ -31,6 +31,13 @@ export interface IntegrationConfig {
   stage_map: Record<string, string>;
   /** Etapas do CRM (STATUS_ID) em que a IA atende. Vazio = todas. Card fora delas = a equipe assumiu. */
   active_stages: string[];
+  /**
+   * Sendgreen: etapas de ENTRADA (onde o CRM põe o contato novo). A IA só pega daqui contato novo, com id maior
+   * que `entry_min_contact_id`; o card antigo parado na entrada continua com a equipe.
+   */
+  entry_stages: string[];
+  /** Sendgreen: id do último contato que já existia quando a IA foi ligada. Vazio = não pega ninguém da entrada. */
+  entry_min_contact_id: number | null;
   field_map: FieldMapping[];
   handoff: {
     /** Transferir o chat do Canal Aberto ao passar para a equipe. */
@@ -78,6 +85,8 @@ export const defaultIntegration = (): IntegrationConfig => ({
   opening_mode: 'external',
   stage_map: {},
   active_stages: [],
+  entry_stages: [],
+  entry_min_contact_id: null,
   field_map: [],
   handoff: { transfer_type: 'user', transfer_id: null, assign_user_id: null },
   notify_responsible: true,
@@ -94,7 +103,7 @@ export function integrationOf(raw: Record<string, any> | null | undefined): Inte
   const i = raw?.agent?.integration;
   if (!i) return null;
   const d = defaultIntegration();
-  return { ...d, ...i, handoff: { ...d.handoff, ...(i.handoff ?? {}) }, field_map: i.field_map ?? [], stage_map: i.stage_map ?? {}, active_stages: i.active_stages ?? [], test_phones: i.test_phones ?? [], label_map: i.label_map ?? {}, alert_phones: i.alert_phones ?? [] };
+  return { ...d, ...i, handoff: { ...d.handoff, ...(i.handoff ?? {}) }, field_map: i.field_map ?? [], stage_map: i.stage_map ?? {}, active_stages: i.active_stages ?? [], entry_stages: i.entry_stages ?? [], test_phones: i.test_phones ?? [], label_map: i.label_map ?? {}, alert_phones: i.alert_phones ?? [] };
 }
 
 /** Segredos por agente (nunca vão para o kit.json nem voltam inteiros para o painel). */

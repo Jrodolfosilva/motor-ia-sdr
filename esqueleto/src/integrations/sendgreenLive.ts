@@ -22,6 +22,16 @@ export function sendgreenKnownFields(contact: SendgreenContact | null | undefine
   return out;
 }
 
+/** O card está numa etapa em que a IA atende? (etapa ativa, ou contato novo na etapa de entrada) */
+export function inAiStage(contact: SendgreenContact | null | undefined, cfg: IntegrationConfig): boolean {
+  if (!contact) return false;
+  if (!cfg.active_stages.length && !cfg.entry_stages.length) return true;
+  const stage = contact.kanban_stage ? String(contact.kanban_stage.id) : null;
+  if (!stage) return false;
+  if (cfg.active_stages.includes(stage)) return true;
+  return cfg.entry_stages.includes(stage) && cfg.entry_min_contact_id != null && contact.id != null && contact.id > cfg.entry_min_contact_id;
+}
+
 const SG_TYPE: Record<MediaItem['type'], SendgreenMediaType> = { image: 'image', video: 'video', audio: 'audio', document: 'document' };
 
 /** Contexto do turno para a conversa real pelo Sendgreen. */
@@ -40,10 +50,12 @@ export function buildSendgreenContext(
 
   const channel: ChannelPort = {
     async sendText(text) {
+      if (s.live?.humanTookOver) return; // a equipe assumiu no meio do turno
       await sg.sendText(to, text);
       await base.channel.sendText(text);
     },
     async sendMedia(item) {
+      if (s.live?.humanTookOver) return;
       await sg.sendMedia(to, item.video_note ? 'video' : SG_TYPE[item.type], deps.publicUrl(item.path), { caption: item.video_note ? null : item.caption ?? null });
       await base.channel.sendMedia(item);
     },
@@ -55,7 +67,7 @@ export function buildSendgreenContext(
     },
     async setTyping(on, mode) {
       await base.channel.setTyping?.(on, mode);
-      if (on) await sg.presence(to, mode === 'recording' ? 'recording' : 'composing', 6).catch(() => {});
+      if (on && !s.live?.humanTookOver) await sg.presence(to, mode === 'recording' ? 'recording' : 'composing', 6).catch(() => {});
     },
     async sendTemplate(tpl) {
       // a API v1 do Sendgreen ainda não envia template por este canal: fica registrado e a equipe decide
@@ -69,7 +81,7 @@ export function buildSendgreenContext(
 
   const pipeline: PipelinePort = {
     async isInOnboarding() {
-      if (!cfg.enabled || s.state.status !== 'active') return false;
+      if (!cfg.enabled || s.state.status !== 'active' || s.live?.humanTookOver) return false;
       let c: SendgreenContact | null;
       try {
         c = await lookup();
@@ -77,11 +89,10 @@ export function buildSendgreenContext(
         await base.pipeline.emitEvent({ kind: 'info', message: `⚠️ Sendgreen (etapa do contato): ${(e as Error).message.slice(0, 200)}` });
         return false; // na dúvida não responde
       }
-      if (!c) return false;
+      if (!c || s.live?.humanTookOver) return false;
       // automação pausada no Sendgreen = alguém da equipe assumiu
       if (c.automation_paused) return false;
-      if (!cfg.active_stages.length) return true;
-      return !!c.kanban_stage && cfg.active_stages.includes(String(c.kanban_stage.id));
+      return inAiStage(c, cfg);
     },
     async moveToHandoff(note) { await base.pipeline.moveToHandoff(note); },
     async moveToLost(note, lostReasonId) { await base.pipeline.moveToLost(note, lostReasonId); },

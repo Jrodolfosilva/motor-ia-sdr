@@ -13,7 +13,7 @@ import { LiveStatsModel } from '../db/models/LiveStats';
 import { PlaygroundSessionModel } from '../db/models/PlaygroundSession';
 import { audioCostUsd, fxInfo, pricesInfo, refreshFx, tokensCostUsd } from '../providers/pricing';
 import { redis } from '../db/connection';
-import { fireCrm } from '../engine/crm';
+import { crmActionFor, fireCrm } from '../engine/crm';
 import { intake } from '../engine/runTurn';
 import { openingTemplate, openWithTemplate, templateHistoryText } from '../engine/templates';
 import type { Agent, StoredMessage, TurnContext } from '../engine/types';
@@ -23,7 +23,7 @@ import { buildLiveContext, kitStageFor, leadKnownFields, liveSessionId, type Liv
 import { performanceRow } from './performance';
 import { canonicalPhone, samePhone } from './phone';
 import { normalizeApiUrl, sendgreen, sendgreenInbound, validSignature, type Sendgreen, type SendgreenContact, type SendgreenEvent } from './sendgreen';
-import { buildSendgreenContext, sendgreenKnownFields } from './sendgreenLive';
+import { buildSendgreenContext, inAiStage, sendgreenKnownFields } from './sendgreenLive';
 import { getSecrets, kitKeyByHookToken, maskedSecrets, regenerateHookToken, setSecrets } from './secrets';
 import { integrationOf, type InboundMessage, type IntegrationConfig } from './types';
 
@@ -544,7 +544,10 @@ export function createRuntime(deps: RuntimeDeps) {
     }).catch((e) => console.error(`[integração ${kitKey}] alerta de erro`, e));
   });
 
-  /** Alguém da equipe respondeu pelo Sendgreen (inbox ou celular): a IA sai da conversa. */
+  /**
+   * Alguém da equipe respondeu pelo Sendgreen (inbox ou celular): a IA sai da conversa e o card vai para a etapa
+   * do marco "humano_assumiu" (só se ainda estava numa etapa da IA: card que a equipe já moveu fica onde está).
+   */
   async function handleHumanReply(kitKey: string, ev: SendgreenEvent): Promise<void> {
     const phone = canonicalPhone(ev.contact?.phone ?? '');
     if (!phone) return;
@@ -558,13 +561,31 @@ export function createRuntime(deps: RuntimeDeps) {
         if (!cfg || cfg.channel !== 'sendgreen' || !allowedPhone(cfg, phone)) return;
         s = await newSendgreenSession(kitKey, cfg, ev.contact, phone, ev.account?.provider ?? null);
       }
-      if (s.state.status !== 'active') return;
+      if (!s.live || s.live.humanTookOver) return;
+      s.live.humanTookOver = true;
       const base = await deps.baseContext(s);
-      await base.store.saveState({ status: 'handed_off', handoffReason: 'human_takeover' });
       const who = ev.message?.sender_name ? `${ev.message.sender_name} respondeu` : 'a equipe respondeu pelo celular';
-      await base.pipeline.emitEvent({ kind: 'info', message: `⏸️ IA pausada: ${who} no WhatsApp.` });
+      // a IA pode já ter encerrado (perguntas respondidas): a conversa fica como está, só o card anda
+      if (s.state.status === 'active') {
+        await base.store.saveState({ status: 'handed_off', handoffReason: 'human_takeover' });
+        await base.pipeline.emitEvent({ kind: 'info', message: `⏸️ IA pausada: ${who} no WhatsApp.` });
+      }
+      try {
+        await moveOnTakeover(kitKey, s, base, `Equipe assumiu: ${who} no WhatsApp.`);
+      } catch (e) {
+        await base.pipeline.emitEvent({ kind: 'info', message: `⚠️ Sendgreen (equipe assumiu): ${(e as Error).message.slice(0, 200)}` });
+      }
       await deps.afterSend(s);
     });
+  }
+
+  async function moveOnTakeover(kitKey: string, s: Session, base: TurnContext, note: string): Promise<void> {
+    const { raw, agent } = await deps.agentFor(kitKey);
+    const cfg = integrationOf(raw);
+    if (!cfg?.enabled || !crmActionFor(agent, 'humano_assumiu')) return;
+    const contact = await (await sendgreenFor(kitKey, cfg)).lookup(s.phone);
+    if (!inAiStage(contact, cfg)) return;
+    await fireCrm(await liveContext(s, base), 'humano_assumiu', note);
   }
 
   router.post('/hooks/sendgreen/:hook', async (req, res) => {

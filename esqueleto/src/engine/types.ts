@@ -12,6 +12,8 @@ export interface RequiredField {
   confirm_question?: string | null;
   /** Rótulo curto na mensagem pronta de confirmação do formulário. Vazio = a pergunta. */
   confirm_label?: string | null;
+  /** Rótulo curto no resumo para a equipe. Vazio = o label (que pode trazer instruções para a IA). */
+  note_label?: string | null;
   /** Por que precisamos desse dado. A IA usa para reforçar quando o lead não sabe, recusa ou responde vago. */
   why?: string | null;
   /** Como o lead consegue descobrir/responder (onde olhar, o que serve como aproximação). */
@@ -242,7 +244,7 @@ export interface Guardrails {
 /** Módulo de explicação: mensagens fixas entre as perguntas e o pedido de documentos. */
 export interface ExplanationModule {
   enabled: boolean;
-  /** Mensagens em ordem (texto, áudio ou vídeo). */
+  /** Mensagens em ordem (texto, áudio ou vídeo). `{perguntas}` no texto = lista numerada das perguntas que ainda faltam. */
   messages: ReceptionMessage[];
   /** Depois de enviar: IA já pede o 1º documento, ou espera o lead responder. */
   after: 'wait' | 'continue';
@@ -306,6 +308,8 @@ export interface ProductCatalog {
   enabled: boolean;
   /** Orientação de venda (ex: "ofereça o combo quando...", "frete: ..."). */
   sales_notes?: string | null;
+  /** Aviso obrigatório sobre os produtos. Ausente = aviso de suplemento alimentar (padrão antigo); "" = sem aviso. */
+  disclaimer?: string | null;
   /** Padrão de "avisar X dias antes de acabar" (recompra). */
   remind_days_before?: number | null;
   items: Product[];

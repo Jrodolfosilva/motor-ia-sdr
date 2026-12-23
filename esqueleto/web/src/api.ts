@@ -175,6 +175,7 @@ export interface RequiredField {
   key: string; label: string; question: string; confirm_question?: string | null;
   /** Rótulo curto na mensagem pronta de confirmação do formulário (vazio = a pergunta). */
   confirm_label?: string | null;
+  note_label?: string | null;
   /** Por que precisamos (a IA reforça quando a resposta não vem certa). */
   why?: string | null;
   /** Como a lead consegue descobrir/responder. */
@@ -229,6 +230,9 @@ export interface IntegrationConfig {
   opening_mode: 'engine' | 'external';
   stage_map: Record<string, string>;
   active_stages: string[];
+  /** Sendgreen: etapas de entrada (só contato novo) e o id do último contato antigo. */
+  entry_stages?: string[];
+  entry_min_contact_id?: number | null;
   field_map: FieldMapping[];
   handoff: { transfer_type: 'user' | 'queue'; transfer_id: string | null; assign_user_id: string | null };
   /** Ausente = ligado (configurações salvas antes da opção). */
@@ -245,7 +249,7 @@ export interface IntegrationConfig {
   label_map: Record<string, string>;
 }
 export const defaultIntegration = (): IntegrationConfig => ({
-  enabled: false, channel: 'falefacil', crm: 'bitrix', opening_mode: 'external', stage_map: {}, active_stages: [], field_map: [],
+  enabled: false, channel: 'falefacil', crm: 'bitrix', opening_mode: 'external', stage_map: {}, active_stages: [], entry_stages: [], entry_min_contact_id: null, field_map: [],
   handoff: { transfer_type: 'user', transfer_id: null, assign_user_id: null }, notify_responsible: true, mirror_to_timeline: false, send_via: 'falefacil', test_phones: [],
   sendgreen_account_id: null, label_map: {}, alert_phones: [], alert_sender_agent: null,
 });
@@ -360,6 +364,7 @@ export interface Product {
 export interface ProductCatalog {
   enabled: boolean;
   sales_notes?: string | null;
+  disclaimer?: string | null;
   remind_days_before?: number | null;
   items: Product[];
 }

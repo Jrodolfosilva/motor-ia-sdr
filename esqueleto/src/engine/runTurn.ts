@@ -17,7 +17,7 @@ import { fixExtractedFutureDates, normalizeKnownDates } from './rules/dates';
 import { acceptsEveryFile, filesGoToTeam, mediaNotices, newInbound, repliesToUnreadable } from './guardrails';
 import { classificationEvent, fireCrm } from './crm';
 import {
-  explanationMessages, explanationReady, receptionFor, sendReception, splitAroundExplanation, type ExplanationState,
+  explanationMessages, explanationReady, fillQuestions, QUESTIONS_MARK, receptionFor, sendReception, splitAroundExplanation, type ExplanationState,
 } from './reception';
 
 const HISTORY_LIMIT = 40;
@@ -253,8 +253,18 @@ export async function runTurn(ctx: TurnContext): Promise<void> {
   let requestedMedia: string[];
   let faqToSend: { index: number; pick: FaqPick } | null = null;
   let inlineExplanation: ReceptionMessage[] | null = null;
+  let inlineQuestions: { question: string }[] = [];
   try {
     const ex = await runExtraction(history, userMessage);
+
+    // a lista {perguntas} vai sair agora e a resposta da lead abriu perguntas condicionais que o extrator
+    // ainda não conhecia ("piso modular pra minha quadra"): lê de novo para não perguntar o que ela já disse
+    let listNow = false;
+    if (!(await store.loadState()).explanationSent && explanationMessages(agent, known, ctx.now).some((m) => m.text?.includes(QUESTIONS_MARK))) {
+      const st = new RequiredFieldsStatus(agent.required_fields, known, agent.required_documents, progress());
+      listNow = explanationReady(agent, st);
+      if (listNow && st.missingQuestions().some((f) => f.ask_if?.length)) await runExtraction(history, userMessage);
+    }
 
     // marcos do roteiro → CRM (cada um uma vez por conversa)
     const done = new RequiredFieldsStatus(agent.required_fields, known, agent.required_documents, progress());
@@ -283,7 +293,8 @@ export async function runTurn(ctx: TurnContext): Promise<void> {
 
     // 8a. lead sem dados, logo após a recepção: a 1ª pergunta do roteiro sai pronta (texto do kit),
     //     sem a IA reescrever ("Claro! Pra eu ver se…"). Só se a lead não fez uma pergunta própria.
-    const firstQuestion = coldOpeningQuestion(agent, known, progress(), fresh, isCold && turnsCount === 1 && isFirstResponderTurn && !notices.length);
+    //     Se a lista {perguntas} já vai sair, ela faz esse papel.
+    const firstQuestion = listNow ? null : coldOpeningQuestion(agent, known, progress(), fresh, isCold && turnsCount === 1 && isFirstResponderTurn && !notices.length);
     if (firstQuestion) {
       await sendBubbles(ctx, [firstQuestion], lastSeenInboundId);
       return;
@@ -303,6 +314,7 @@ export async function runTurn(ctx: TurnContext): Promise<void> {
       } else explanation = 'pending';
     }
     inlineExplanation = explanation === 'inline' || explanation === 'inline_wait' ? exMsgs : null;
+    if (inlineExplanation) inlineQuestions = new RequiredFieldsStatus(agent.required_fields, known, agent.required_documents, progress()).missingQuestions();
 
     const st = await store.loadState();
     const faqNext = nextFaqReplies(agent.kit.faq, st);
@@ -328,7 +340,7 @@ export async function runTurn(ctx: TurnContext): Promise<void> {
   if (inlineExplanation) {
     const { before, after } = splitAroundExplanation(text);
     if (!(await sendBubbles(ctx, splitIntoBubbles(before), lastSeenInboundId))) return; // explicação fica para o próximo turno
-    await sendReception(ctx, { messages: inlineExplanation, after: agent.explanation!.after }, null);
+    await sendReception(ctx, { messages: fillQuestions(inlineExplanation, inlineQuestions), after: agent.explanation!.after }, null);
     await store.saveState({ explanationSent: true });
     await fireCrm(ctx, 'explicacao_enviada');
     if (agent.explanation!.after === 'wait') return;
@@ -615,10 +627,12 @@ export async function teamNote(ctx: TurnContext, motivo: string, summary: string
   const known = await ctx.store.getKnownFields();
   const items = [...ctx.agent.required_fields, ...ctx.agent.required_documents].filter((x) => filled(known[x.key]));
   const answers = items.length
-    ? `\n\n📝 Respostas da lead:\n${items.map((x) => `- ${x.label}: ${answerText(known[x.key])}`).join('\n')}`
+    ? `\n\n📝 Respostas da lead:\n${items.map((x) => `- ${noteLabel(x)}: ${answerText(known[x.key])}`).join('\n')}`
     : '';
   return `📋 Resumo da IA para a equipe\nMotivo: ${motivo}${summary ? `\n\n${summary}` : ''}${answers}${await pendingNote(ctx)}`;
 }
+
+const noteLabel = (x: { label: string; note_label?: string | null }) => x.note_label?.trim() || x.label;
 
 function answerText(v: unknown): string {
   if (typeof v === 'boolean') return v ? 'sim' : 'não';
@@ -637,6 +651,6 @@ async function pendingNote(ctx: TurnContext): Promise<string> {
     .filter((e) => e.p);
   if (!items.length) return '';
   return `\n\n⚠️ Pendências para a equipe:\n${items
-    .map(({ x, p }) => `- ${x.label}: ${PENDING_LABEL[p!.status]}${p!.detail ? ` ("${p!.detail}")` : ''}`)
+    .map(({ x, p }) => `- ${noteLabel(x)}: ${PENDING_LABEL[p!.status]}${p!.detail ? ` ("${p!.detail}")` : ''}`)
     .join('\n')}`;
 }

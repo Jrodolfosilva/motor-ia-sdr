@@ -20,6 +20,8 @@ export interface LiveInfo {
   channel?: 'falefacil' | 'sendgreen';
   /** Sendgreen: provedor do número ('meta' = API oficial, janela de 24h; 'evolution'). */
   provider?: string | null;
+  /** Sendgreen: alguém da equipe respondeu. Nada mais sai pela IA, nem o turno que já estava em andamento. */
+  humanTookOver?: boolean;
 }
 
 export const liveSessionId = (kitKey: string, phone: string) => `live_${kitKey}_${phone}`;
