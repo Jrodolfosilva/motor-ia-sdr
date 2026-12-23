@@ -32,7 +32,7 @@ export function classify(status: number, body: string): AiHealthStatus {
   const b = body.toLowerCase();
   if (/resource_exhausted/.test(b)) return 'rate_limited'; // Google: cota do plano ou por minuto
   if (status === 402 || /credit|balance|insufficient|quota|payment|billing/.test(b)) return 'no_credit';
-  if (status === 401 || status === 403 || /invalid api key|api key not valid|api_key_invalid|unauthorized|authentication/.test(b)) return 'invalid_key';
+  if (status === 401 || status === 403 || /invalid api key|api key not valid|pass a valid api key|api_key_invalid|unauthorized|authentication/.test(b)) return 'invalid_key';
   if (status === 404 || /model.*(not found|does not exist|unavailable)|unable to access model/.test(b)) return 'model_not_found';
   if (status === 429) return 'rate_limited';
   return 'error';

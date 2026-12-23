@@ -87,6 +87,7 @@ describe('status e custo', () => {
 
   it('erros do Google', () => {
     expect(classify(400, 'API key not valid. Please pass a valid API key.')).toBe('invalid_key');
+    expect(classify(400, '"message": "Please pass a valid API key"')).toBe('invalid_key');
     expect(classify(429, '{"status":"RESOURCE_EXHAUSTED","message":"You exceeded your current quota"}')).toBe('rate_limited');
   });
 
