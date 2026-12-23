@@ -311,6 +311,16 @@ export interface CostReport {
   }[];
 }
 
+export type PerformanceOutcome = 'delivered' | 'disqualified' | 'team' | 'error' | 'stopped' | 'open' | 'before';
+export interface PerformanceLead {
+  id: string; leadId: string | null; leadUrl: string | null; phone: string;
+  outcome: PerformanceOutcome; endedAt: string | null; lastAt: string; classification: string | null; stoppedAt: string | null;
+  aiActed: boolean; askedDocs: boolean; followups: number; followupsReplied: number;
+  /** Agora no CRM. */
+  stage: string | null; responsible: string | null; converted: boolean; lost: boolean;
+}
+export interface PerformanceReport { from: string; to: string; crmError: string | null; leads: PerformanceLead[] }
+
 export interface LiveReport {
   days: number; since: string; bitrixError: string | null;
   /** Relatório zerado no painel: conta só a partir daqui. */
@@ -549,6 +559,8 @@ export const api = {
   undoResetLiveReport: (key: string) => req<{ ok: true }>(`/api/agents/${encodeURIComponent(key)}/integration/report/reset`, undefined, 'DELETE'),
   costReport: (key: string, from: string, to: string) =>
     req<CostReport>(`/api/agents/${encodeURIComponent(key)}/integration/cost-report?from=${from}&to=${to}`),
+  performance: (key: string, from: string, to: string) =>
+    req<PerformanceReport>(`/api/agents/${encodeURIComponent(key)}/integration/performance?from=${from}&to=${to}`),
   liveLog: (key: string, id: string) => req<LiveLog>(`/api/agents/${encodeURIComponent(key)}/integration/logs/${encodeURIComponent(id)}`),
   /** Página do link público: só nome, documentos e lead de teste, sem prompt/config. */
   listUsers: () => req<{ users: PanelUser[] }>('/api/users').then((r) => r.users),

@@ -5,10 +5,10 @@ import { Download, RefreshCw } from 'lucide-react';
 import { api, type CostOutcome, type CostReport as Report } from './api';
 import { brl, usd } from './CostPanel';
 
-const nf = (n: number) => n.toLocaleString('pt-BR');
-const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : '—');
-const fmt = (d: string) => new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-const dmy = (iso: string) => iso.split('-').reverse().join('/');
+export const nf = (n: number) => n.toLocaleString('pt-BR');
+export const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : '—');
+export const fmt = (d: string) => new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+export const dmy = (iso: string) => iso.split('-').reverse().join('/');
 
 const OUTCOME: Record<CostOutcome, { label: string; cls: string }> = {
   qualified: { label: 'Qualificada', cls: 'ok' },
@@ -24,9 +24,9 @@ const REASON: Record<string, string> = {
 };
 
 // datas em Brasília (AAAA-MM-DD)
-const todayBR = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
+export const todayBR = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
 const shift = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-function preset(p: string): [string, string] {
+export function preset(p: string): [string, string] {
   const t = todayBR();
   const [y, m] = t.split('-').map(Number);
   const first = (yy: number, mm: number) => `${yy}-${String(mm).padStart(2, '0')}-01`;

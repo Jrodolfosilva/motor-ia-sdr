@@ -6,6 +6,7 @@ import { phoneVariants } from './phone';
 export class BitrixError extends Error {}
 
 export interface BitrixStage { id: string; name: string; sort: number; semantics: string | null }
+export interface LeadNow { stageId: string; stage: string; responsible: string | null; converted: boolean; lost: boolean }
 export interface BitrixUser { id: string; name: string; active: boolean }
 export interface BitrixField { code: string; label: string; type: string; items?: { id: string; value: string }[] }
 export interface BitrixQueue { id: string; name: string }
@@ -53,6 +54,8 @@ export interface Bitrix {
   mediaUrlInChat(leadId: string | number, wamid: string): Promise<string | null>;
   /** Leads criados a partir de `since` (mais novos primeiro, até `max`). */
   recentLeads(since: Date, max?: number): Promise<Record<string, any>[]>;
+  /** Etapa e responsável atuais dos leads. `converted`/`lost` = etapa final de ganho/perda. */
+  leadsNow(ids: string[]): Promise<Map<string, LeadNow>>;
   /** Leads numa etapa (STATUS_ID), até `max`. */
   leadsInStage(statusId: string, max?: number): Promise<Record<string, any>[]>;
 }
@@ -246,6 +249,28 @@ export function bitrix(webhookUrl: string, fetchImpl: typeof fetch = fetch): Bit
         filter: { '>=DATE_CREATE': since.toISOString().replace(/\.\d{3}Z$/, '+00:00') }, order: { DATE_CREATE: 'DESC' },
         select: ['ID', 'TITLE', 'NAME', 'LAST_NAME', 'STATUS_ID', 'SOURCE_ID', 'DATE_CREATE', 'PHONE'],
       }, max);
+    },
+    async leadsNow(ids) {
+      const leads: any[] = [];
+      for (let i = 0; i < ids.length; i += 50) { // o Bitrix devolve no máximo 50 por página
+        const r: any = await call('crm.lead.list', {
+          filter: { '@ID': ids.slice(i, i + 50) }, select: ['ID', 'STATUS_ID', 'STATUS_SEMANTIC_ID', 'ASSIGNED_BY_ID'],
+        });
+        leads.push(...(r.result ?? []));
+      }
+      const st: any = await call('crm.status.list', { filter: { ENTITY_ID: 'STATUS' } });
+      const stages = new Map<string, string>((st.result ?? []).map((s: any) => [String(s.STATUS_ID), String(s.NAME)]));
+      const users = new Map<string, string>();
+      for (const id of new Set(leads.map((l) => String(l.ASSIGNED_BY_ID ?? '')).filter((x) => Number(x) > 0))) {
+        // webhook sem permissão de Usuários: mostra o número
+        const u: any = (await call('user.get', { ID: id }).catch(() => null))?.result?.[0];
+        users.set(id, [u?.NAME, u?.LAST_NAME].filter(Boolean).join(' ').trim() || `#${id}`);
+      }
+      return new Map(leads.map((l) => [String(l.ID), {
+        stageId: String(l.STATUS_ID), stage: stages.get(String(l.STATUS_ID)) ?? String(l.STATUS_ID),
+        responsible: users.get(String(l.ASSIGNED_BY_ID)) ?? null,
+        converted: l.STATUS_SEMANTIC_ID === 'S', lost: l.STATUS_SEMANTIC_ID === 'F',
+      }]));
     },
     async leadsInStage(statusId, max = 500) {
       return all('crm.lead.list', { filter: { STATUS_ID: statusId }, order: { ID: 'ASC' }, select: ['ID', 'TITLE', 'NAME', 'STATUS_ID'] }, max);

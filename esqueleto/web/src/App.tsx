@@ -7,7 +7,7 @@ import { api, setKitKey, type AgentSummary, type AuthUser } from './api';
 import AgentEditor from './AgentEditor';
 import Agents from './Agents';
 import CostEstimator from './CostEstimator';
-import CostReport from './CostReport';
+import Reports from './Reports';
 import Users from './Users';
 import { UserContext } from './user';
 
@@ -32,7 +32,7 @@ const TITLES: Record<Tab, { title: string; sub: string }> = {
   sim: { title: 'Simulador', sub: 'Converse como se fosse o lead e acompanhe o que o motor faz a cada turno.' },
   agent: { title: 'Configuração do agente', sub: 'Prompt, roteiro, regras de classificação, mensagens e link público. Salvar aplica na hora.' },
   costs: { title: 'Custos', sub: 'Quanto custa atender N conversas com o agente atual, em reais.' },
-  report: { title: 'Relatório', sub: 'Conversas reais por período: custo da IA, mensagens enviadas e quantas foram qualificadas ou desqualificadas.' },
+  report: { title: 'Relatório', sub: 'Conversas reais por período: desempenho da IA, situação dos leads no CRM e custos.' },
   users: { title: 'Usuários', sub: 'Quem entra no painel. Editores configuram só os agentes marcados, sem ver custos nem quais IAs são usadas.' },
 };
 
@@ -154,7 +154,7 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
               <div hidden={tab !== 'sim'}><Simulator key={agentKey} agentKey={agentKey} /></div>
               {tab === 'agent' && <AgentEditor key={agentKey} agentKey={agentKey} onSaved={refreshAgents} />}
               {tab === 'costs' && admin && <CostEstimator key={agentKey} agentKey={agentKey} />}
-              {tab === 'report' && admin && <CostReport key={agentKey} agentKey={agentKey} />}
+              {tab === 'report' && admin && <Reports key={agentKey} agentKey={agentKey} />}
             </>
           )}
         </main>

@@ -17,9 +17,10 @@ import { fireCrm } from '../engine/crm';
 import { intake } from '../engine/runTurn';
 import { openingTemplate, openWithTemplate, templateHistoryText } from '../engine/templates';
 import type { Agent, StoredMessage, TurnContext } from '../engine/types';
-import { bitrix, BitrixError, normalizeWebhookUrl, type Bitrix } from './bitrix';
+import { bitrix, BitrixError, normalizeWebhookUrl, type Bitrix, type LeadNow } from './bitrix';
 import { faleFacil, normalizeWebhook } from './falefacil';
 import { buildLiveContext, kitStageFor, leadKnownFields, liveSessionId, type LiveClients } from './live';
+import { performanceRow } from './performance';
 import { canonicalPhone, samePhone } from './phone';
 import { normalizeApiUrl, sendgreen, sendgreenInbound, validSignature, type Sendgreen, type SendgreenContact, type SendgreenEvent } from './sendgreen';
 import { buildSendgreenContext, sendgreenKnownFields } from './sendgreenLive';
@@ -894,6 +895,51 @@ export function createRuntime(deps: RuntimeDeps) {
       byClassification: [...byClass.values()].sort((a, b) => b.count - a.count),
       byDay: [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date)).map((g) => ({ ...g, brl: brl(g.usd) })),
       conversations,
+    });
+  }));
+
+  /** Desempenho da IA no período + etapa e responsável atuais de cada lead no Bitrix (só leitura). */
+  router.get('/api/agents/:key/integration/performance', wrap(async (req, res) => {
+    const kitKey = String(req.params.key);
+    const { raw, agent } = await deps.agentFor(kitKey);
+    const { from, to } = periodBR(String(req.query.from ?? ''), String(req.query.to ?? ''));
+    // sem filtro por createdAt: cada gravação da sessão (replaceOne) refaz essa data. O fim do período sai das mensagens.
+    const docs = await PlaygroundSessionModel.find(
+      { agentId: kitKey, 'data.live': { $type: 'object' }, updatedAt: { $gte: from } },
+      { 'data.logs': 0 }, // prompts: pesado e não usado aqui
+    ).lean();
+    const found = docs.flatMap((d) => {
+      const row = performanceRow(d.data.messages ?? [], d.data.state ?? {}, agent.classification_labels, from, to);
+      return row ? [{ d, row }] : [];
+    });
+
+    const cfg = integrationOf(raw);
+    const sec = await getSecrets(kitKey);
+    let crm = new Map<string, LeadNow>();
+    let crmError: string | null = null;
+    if (cfg?.crm !== 'sendgreen' && sec.bitrix_webhook_url) {
+      try {
+        const ids = [...new Set(found.map(({ d }) => d.data.live.leadId).filter(Boolean).map(String))];
+        if (ids.length) crm = await bitrix(sec.bitrix_webhook_url).leadsNow(ids);
+      } catch (e) { crmError = (e as Error).message; }
+    }
+    const stageName = (id: string | null | undefined) => agent.crm?.stages.find((s) => s.id === id)?.name ?? null;
+
+    res.json({
+      from: dateBR(from), to: dateBR(new Date(to.getTime() - 1)), crmError,
+      leads: found.map(({ d, row }) => {
+        const { leadId, portal } = d.data.live;
+        const now = leadId ? crm.get(String(leadId)) : undefined;
+        // card já fora das etapas da IA: não está mais em andamento
+        const left = row.outcome === 'open' && now && !!cfg?.active_stages.length && !cfg.active_stages.includes(now.stageId);
+        return {
+          id: d._id, leadId: leadId ?? null, phone: d.phone,
+          leadUrl: leadId && portal ? `${portal}/crm/lead/details/${leadId}/` : null,
+          ...row, outcome: left ? 'team' : row.outcome,
+          stage: now?.stage ?? stageName(d.data.crm?.stageId), responsible: now?.responsible ?? null,
+          converted: now?.converted ?? false, lost: now?.lost ?? false,
+        };
+      }).sort((a, b) => (b.endedAt ?? b.lastAt).localeCompare(a.endedAt ?? a.lastAt)),
     });
   }));
 
