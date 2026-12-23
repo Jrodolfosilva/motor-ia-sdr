@@ -934,7 +934,8 @@ export function createRuntime(deps: RuntimeDeps) {
         const left = row.outcome === 'open' && now && !!cfg?.active_stages.length && !cfg.active_stages.includes(now.stageId);
         return {
           id: d._id, leadId: leadId ?? null, phone: d.phone,
-          leadUrl: leadId && portal ? `${portal}/crm/lead/details/${leadId}/` : null,
+          // "?ver=1": leitor de PDF do WhatsApp corta a barra do fim do link, e sem ela o Bitrix responde 404
+          leadUrl: leadId && portal ? `${portal}/crm/lead/details/${leadId}/?ver=1` : null,
           ...row, outcome: left ? 'team' : row.outcome,
           stage: now?.stage ?? stageName(d.data.crm?.stageId), responsible: now?.responsible ?? null,
           converted: now?.converted ?? false, lost: now?.lost ?? false,
