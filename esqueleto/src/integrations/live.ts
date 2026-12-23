@@ -5,7 +5,7 @@ import type { Session } from '../adapters/simulator';
 import type { Agent, ChannelPort, ConversationStore, MediaItem, PipelinePort, TurnContext, WhatsAppTemplate } from '../engine/types';
 import { templateHistoryText, templateParams, windowOpen } from '../engine/templates';
 import type { Bitrix, BitrixField } from './bitrix';
-import { leadValue, toBitrixValue } from './bitrix';
+import { BitrixError, leadValue, toBitrixValue } from './bitrix';
 import type { FaleFacil } from './falefacil';
 import type { IntegrationConfig } from './types';
 
@@ -48,11 +48,16 @@ export function leadKnownFields(lead: Record<string, any>, cfg: IntegrationConfi
   return out;
 }
 
-export interface LiveClients { ff: FaleFacil; bx: Bitrix }
+/** `ff` null = agente sem API key do Fale Fácil (só com envio pelo chat do Bitrix). */
+export interface LiveClients { ff: FaleFacil | null; bx: Bitrix }
 
 export interface LiveContextDeps {
+  /** Espera antes de repetir um envio recusado (testes usam 0). */
+  retryMs?: number;
   /** URL pública e temporária de um arquivo ("media/..." do kit, "live/..." da conversa). */
   publicUrl(path: string): string;
+  /** Conteúdo do arquivo, para anexar no chat do Bitrix. null = não encontrado. */
+  readFile?(path: string): Promise<{ data: Buffer; mime: string } | null>;
 }
 
 const MIRROR_FLUSH_MS = 5000;
@@ -93,27 +98,51 @@ export function buildLiveContext(
   // passou para a equipe: um aviso só (a mudança de etapa que vem junto não avisa de novo)
   let handedOff = false;
 
+  /**
+   * send_via 'bitrix': envia pelo chat do Canal Aberto (fica no "Abrir conversa"). true = saiu pelo chat;
+   * false = quem chama manda pela API. Sem API key não há reserva: tenta mais uma vez e lança (a IA sai e a equipe assume).
+   */
+  const viaChat = async (send: (id: string) => Promise<boolean>): Promise<boolean> => {
+    if (cfg.send_via !== 'bitrix' || !leadId) {
+      if (!ff) throw new Error('Sem API key do Fale Fácil: envie pelo chat do Bitrix ou salve a chave.');
+      return false;
+    }
+    for (let attempt = 0; ; attempt++) {
+      let why = 'Lead sem chat ativo no Bitrix';
+      let retry = true;
+      try {
+        if (await send(leadId)) return true;
+      } catch (e) {
+        why = `Bitrix (enviar no chat): ${(e as Error).message.slice(0, 200)}`;
+        retry = e instanceof BitrixError; // recusada pelo Bitrix = não saiu; queda de rede pode ter saído (não repete)
+      }
+      if (ff) {
+        await base.pipeline.emitEvent({ kind: 'info', message: `⚠️ ${why}. Enviada pela API do Fale Fácil.` });
+        return false;
+      }
+      if (!retry || attempt > 0) throw new Error(`${why}. Mensagem não enviada (sem API key do Fale Fácil de reserva).`);
+      await new Promise((r) => setTimeout(r, deps.retryMs ?? 3000));
+    }
+  };
+
   const channel: ChannelPort = {
     async sendText(text) {
-      // 'bitrix': escreve no chat do Canal Aberto (fica no "Abrir conversa"); sem chat ativo ou erro, vai pela API
-      let inChat = false;
-      if (cfg.send_via === 'bitrix' && leadId) {
-        try {
-          inChat = await bx.sendToChat(leadId, text);
-          if (!inChat) await base.pipeline.emitEvent({ kind: 'info', message: '⚠️ Lead sem chat ativo no Bitrix: mensagem enviada pela API do Fale Fácil.' });
-        } catch (e) {
-          await base.pipeline.emitEvent({ kind: 'info', message: `⚠️ Bitrix (enviar no chat): ${(e as Error).message.slice(0, 200)}. Enviada pela API do Fale Fácil.` });
-        }
-      }
-      if (!inChat) await ff.sendText(to, text);
+      const inChat = await viaChat((id) => bx.sendToChat(id, text));
+      if (!inChat) await ff!.sendText(to, text);
       await base.channel.sendText(text);
       if (!inChat) say(text);
     },
     async sendMedia(item) {
       const kind = item.video_note ? 'video' : FF_TYPE[item.type];
-      await ff.sendMedia(to, kind, deps.publicUrl(item.path), item.video_note ? null : item.caption ?? null);
+      const caption = item.video_note ? null : item.caption ?? null;
+      const inChat = await viaChat(async (id) => {
+        const f = await deps.readFile?.(item.path);
+        if (!f) throw new Error(`arquivo não encontrado: ${item.path}`);
+        return bx.sendFileToChat(id, { name: item.path.split('?')[0].split('/').pop() || 'arquivo', data: f.data }, caption);
+      });
+      if (!inChat) await ff!.sendMedia(to, kind, deps.publicUrl(item.path), caption);
       await base.channel.sendMedia(item);
-      say(`[${item.type === 'audio' ? 'Áudio' : item.type === 'video' ? 'Vídeo' : 'Arquivo'}${item.transcript ? `: "${item.transcript}"` : ''}]`);
+      if (!inChat) say(`[${item.type === 'audio' ? 'Áudio' : item.type === 'video' ? 'Vídeo' : 'Arquivo'}${item.transcript ? `: "${item.transcript}"` : ''}]`);
     },
     // a API do Fale Fácil não tem reação: só registra
     async sendReaction(toMsg, emoji) { await base.channel.sendReaction(toMsg, emoji); },
@@ -122,13 +151,14 @@ export function buildLiveContext(
       if (leadId) await crmSafe('nota', () => bx.comment(leadId, text));
     },
     async setTyping(on, mode) { await base.channel.setTyping?.(on, mode); },
-    async sendTemplate(tpl: WhatsAppTemplate, known) {
+    // template só sai pela API: sem chave, quem chama vê que o canal não tem template
+    sendTemplate: ff ? async (tpl: WhatsAppTemplate, known) => {
       const header = tpl.header ? { type: tpl.header.type, url: tpl.header.url || (tpl.header.path ? deps.publicUrl(tpl.header.path) : '') } : null;
       await ff.sendTemplate(to, tpl.name, tpl.lang || 'pt_BR', templateParams(tpl, known), header?.url ? header : null);
       const text = templateHistoryText(tpl, known);
       await base.channel.sendText(text);
       say(`📨 Template "${tpl.name}":\n${text}`);
-    },
+    } : undefined,
     async canSendFreeText() { return windowOpen(lastInboundAt(s)); },
   };
 
@@ -173,7 +203,7 @@ export function buildLiveContext(
       if (leadId && h.assign_user_id) await crmSafe('responsável', () => bx.updateLead(leadId, { ASSIGNED_BY_ID: h.assign_user_id }));
       handedOff = true;
       await notify(`🔔 A IA passou este lead para você. Continue o atendimento.${note ? `\n${note.slice(0, 500)}` : ''}`);
-      if (h.transfer_id) {
+      if (h.transfer_id && ff) {
         try { await ff.transferChat(to, h.transfer_id, h.transfer_type); } catch (e) {
           await base.pipeline.emitEvent({ kind: 'info', message: `⚠️ Fale Fácil (transferir chat): ${(e as Error).message.slice(0, 200)}` });
         }

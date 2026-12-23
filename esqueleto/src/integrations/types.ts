@@ -47,9 +47,9 @@ export interface IntegrationConfig {
   /** Copiar as mensagens da IA na timeline do lead (a API oficial não replica no chat do Bitrix). */
   mirror_to_timeline: boolean;
   /**
-   * Por onde sai o TEXTO da IA (canal Fale Fácil). 'falefacil' = API do Fale Fácil (não aparece no chat do
+   * Por onde sai a mensagem da IA (canal Fale Fácil). 'falefacil' = API do Fale Fácil (não aparece no chat do
    * Bitrix). 'bitrix' = mensagem no chat do Canal Aberto do lead (o Bitrix entrega pelo conector e fica salva
-   * no "Abrir conversa"); sem chat aberto, cai na API do Fale Fácil. Template e mídia seguem pela API.
+   * no "Abrir conversa"), texto e arquivo; sem chat aberto, cai na API do Fale Fácil (se houver chave). Template só pela API.
    * Em 'bitrix' a trava "humano escreveu no chat" sai: a IA para só pela etapa do card.
    */
   send_via: 'falefacil' | 'bitrix';

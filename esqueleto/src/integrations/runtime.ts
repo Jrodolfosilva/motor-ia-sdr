@@ -7,7 +7,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import express from 'express';
 import { createSession, deleteSession, type Session, type SimMessage } from '../adapters/simulator';
-import { objectKeyFor, putObject, sendObject } from '../adapters/storage';
+import { getObject, objectKeyFor, putObject, sendObject } from '../adapters/storage';
 import { LIVE_LOG_TTL_DAYS, LiveLogModel } from '../db/models/LiveLog';
 import { LiveStatsModel } from '../db/models/LiveStats';
 import { PlaygroundSessionModel } from '../db/models/PlaygroundSession';
@@ -41,6 +41,8 @@ export interface RuntimeDeps {
 /** O Fale Fácil posta a mídia no chat do Bitrix uns segundos depois do webhook: tenta algumas vezes. */
 const MEDIA_CHAT_TRIES = 5;
 const MEDIA_CHAT_WAIT_MS = Number(process.env.MEDIA_CHAT_WAIT_MS ?? 3000);
+/** Permissões que o webhook do Bitrix precisa ter. */
+const BITRIX_SCOPES = { crm: 'CRM', user: 'Usuários', imopenlines: 'Canais Abertos', im: 'Bate-papo e notificações (im)', disk: 'Drive (disk)' };
 const OPENING_FALLBACK_LINE ='[Template de abertura enviado pela automação do CRM]';
 const reportResetKey = (kitKey: string) => `report:reset:${kitKey}`;
 export const TEAM_HANDLING_NOTE = '👤 IA não respondeu: card fora de ATENDIMENTO IA (equipe atendendo).';
@@ -89,9 +91,10 @@ export function createRuntime(deps: RuntimeDeps) {
   // ---------- clientes por agente ----------
   async function clientsFor(kitKey: string): Promise<LiveClients> {
     const sec = await getSecrets(kitKey);
-    if (!sec.falefacil_api_key) throw new Error('API key do Fale Fácil não salva.');
+    // enviando pelo chat do Bitrix, a chave é só reserva
+    if (!sec.falefacil_api_key && integrationOf((await deps.agentFor(kitKey)).raw)?.send_via !== 'bitrix') throw new Error('API key do Fale Fácil não salva.');
     if (!sec.bitrix_webhook_url) throw new Error('Webhook do Bitrix não salvo.');
-    return { ff: faleFacil(sec.falefacil_api_key), bx: bitrix(sec.bitrix_webhook_url) };
+    return { ff: sec.falefacil_api_key ? faleFacil(sec.falefacil_api_key) : null, bx: bitrix(sec.bitrix_webhook_url) };
   }
 
   async function sendgreenFor(kitKey: string, cfg: IntegrationConfig): Promise<Sendgreen> {
@@ -110,6 +113,15 @@ export function createRuntime(deps: RuntimeDeps) {
     return `${PUBLIC_BASE}/pub/f/${exp}/${sign(exp, key)}/${key.split('/').map(encodeURIComponent).join('/')}`;
   };
 
+  const readFileFor = (kitKey: string) => async (path: string): Promise<{ data: Buffer; mime: string } | null> => {
+    if (/^https?:\/\//i.test(path)) {
+      const r = await fetch(path, { signal: AbortSignal.timeout(30_000) });
+      return r.ok ? { data: Buffer.from(await r.arrayBuffer()), mime: r.headers.get('content-type') ?? 'application/octet-stream' } : null;
+    }
+    const key = objectKeyFor(path, kitKey);
+    return key ? getObject(key) : null;
+  };
+
   /** Contexto da conversa real (o servidor chama no lugar do contexto do simulador). */
   async function liveContext(s: Session, base: TurnContext): Promise<TurnContext> {
     const kitKey = s.live!.kitKey;
@@ -120,7 +132,7 @@ export function createRuntime(deps: RuntimeDeps) {
     if (s.live?.channel === 'sendgreen') {
       return { ...(await buildSendgreenContext(s, agent, base, cfg, await sendgreenFor(kitKey, cfg), { publicUrl: publicUrlFor(kitKey) })), onFailure };
     }
-    return { ...(await buildLiveContext(s, agent, base, cfg, await clientsFor(kitKey), { publicUrl: publicUrlFor(kitKey) })), onFailure };
+    return { ...(await buildLiveContext(s, agent, base, cfg, await clientsFor(kitKey), { publicUrl: publicUrlFor(kitKey), readFile: readFileFor(kitKey) })), onFailure };
   }
 
   // ---------- erro / IA desligada: lead vai para a equipe e a equipe é avisada no WhatsApp ----------
@@ -308,11 +320,14 @@ export function createRuntime(deps: RuntimeDeps) {
     return null;
   }
 
+  // só o servidor no log: o link de anexo do Bitrix leva a credencial do webhook
+  const hostOf = (url: string) => { try { return new URL(url).host; } catch { return 'link inválido'; } };
+
   async function storeMedia(kitKey: string, url: string, fallbackMime: string): Promise<{ path: string; data: Buffer; mime: string } | null> {
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(30_000) });
       if (!r.ok) {
-        console.warn(`[integração ${kitKey}] mídia: download ${r.status} ${url.slice(0, 120)}`);
+        console.warn(`[integração ${kitKey}] mídia: download ${r.status} de ${hostOf(url)}`);
         return null;
       }
       const data = Buffer.from(await r.arrayBuffer());
@@ -322,7 +337,7 @@ export function createRuntime(deps: RuntimeDeps) {
       await putObject(path, data, mime);
       return { path, data, mime };
     } catch (e) {
-      console.warn(`[integração ${kitKey}] mídia: falha ao baixar ${url.slice(0, 120)}: ${(e as Error).message}`);
+      console.warn(`[integração ${kitKey}] mídia: falha ao baixar de ${hostOf(url)}: ${(e as Error).message}`);
       return null;
     }
   }
@@ -337,7 +352,13 @@ export function createRuntime(deps: RuntimeDeps) {
       const direct = msg.media?.url ? await storeMedia(kitKey, msg.media.url, fallbackMime) : null;
       if (direct || !chatUrl) return direct;
       for (let i = 0; i < MEDIA_CHAT_TRIES; i++) {
-        const u = await chatUrl().catch((e) => { console.warn(`[integração ${kitKey}] mídia no chat do Bitrix: ${(e as Error).message}`); return null; });
+        let denied = false;
+        const u = await chatUrl().catch((e) => {
+          console.warn(`[integração ${kitKey}] mídia no chat do Bitrix: ${(e as Error).message}`);
+          denied = /access|acesso|permissão/i.test((e as Error).message);
+          return null;
+        });
+        if (denied) return null; // esperar não resolve falta de acesso
         if (u) return storeMedia(kitKey, u, fallbackMime);
         if (i < MEDIA_CHAT_TRIES - 1) await new Promise((r) => setTimeout(r, MEDIA_CHAT_WAIT_MS));
       }
@@ -431,7 +452,17 @@ export function createRuntime(deps: RuntimeDeps) {
         if (s.live?.leadId) movedToIa = await openIaStage(clients.bx, cfg, s.live.leadId);
         const leadId = s.live?.leadId;
         if (leadId && cfg.notify_responsible) notify = (text) => clients.bx.notifyResponsible(leadId, text);
-        if (leadId && msg.media && msg.id) chatUrl = () => clients.bx.mediaUrlInChat(leadId, msg.id);
+        if (leadId && msg.media && msg.id) {
+          // só entra no chat para ler o anexo se a conversa ainda é da IA (não aparece no chat que a equipe assumiu)
+          let mine: boolean | null = s.state.status === 'active' ? null : false;
+          chatUrl = async () => {
+            if (mine === null) {
+              const lead = await clients.bx.getLead(leadId);
+              mine = !!lead && (!cfg.active_stages.length || cfg.active_stages.includes(String(lead.STATUS_ID)));
+            }
+            return clients.bx.mediaUrlInChat(leadId, msg.id, mine);
+          };
+        }
       }
       const m = await appendInbound(s, kitKey, msg, chatUrl);
       const ctx = await liveContext(s, await deps.baseContext(s));
@@ -470,6 +501,7 @@ export function createRuntime(deps: RuntimeDeps) {
     const tpl = openingTemplate(agent);
     if (!tpl) return 'sem template de abertura';
     const clients = await clientsFor(kitKey);
+    if (!clients.ff) return 'sem API key do Fale Fácil: o motor não consegue enviar o template (use a automação do CRM)';
     const lead = await clients.bx.getLead(leadId);
     if (!lead) return 'lead não encontrado';
     const raw0 = lead.PHONE?.[0]?.VALUE;
@@ -648,11 +680,17 @@ export function createRuntime(deps: RuntimeDeps) {
         const st: any = await faleFacil(sec.falefacil_api_key).status();
         out.falefacil = { ok: st.status === 'connected' || st.status === 'active', detail: `${st.phone ?? ''} · ${st.provider ?? ''} · ${st.status ?? ''}` };
       } catch (e) { out.falefacil = { ok: false, detail: (e as Error).message }; }
-    } else out.falefacil = { ok: false, detail: 'API key não salva' };
+    } else if (cfg?.send_via === 'bitrix') out.falefacil = { ok: true, detail: 'sem API key (opcional): tudo sai pelo chat do Bitrix, sem reserva e sem template' };
+    else out.falefacil = { ok: false, detail: 'API key não salva' };
     if (sec.bitrix_webhook_url) {
       try {
-        const r: any = await bitrix(sec.bitrix_webhook_url).call('crm.status.list', { filter: { ENTITY_ID: 'STATUS' } });
-        out.bitrix = { ok: true, detail: `${(r.result ?? []).length} etapas de lead` };
+        const bx = bitrix(sec.bitrix_webhook_url);
+        const r: any = await bx.call('crm.status.list', { filter: { ENTITY_ID: 'STATUS' } });
+        const has: string[] = (await bx.call('scope')).result ?? [];
+        const missing = Object.entries(BITRIX_SCOPES).filter(([k]) => !has.includes(k)).map(([, name]) => name);
+        out.bitrix = missing.length
+          ? { ok: false, detail: `falta permissão no webhook: ${missing.join(', ')}` }
+          : { ok: true, detail: `${(r.result ?? []).length} etapas de lead · permissões ok` };
       } catch (e) { out.bitrix = { ok: false, detail: (e as Error).message }; }
     } else out.bitrix = { ok: false, detail: 'Webhook não salvo' };
     res.json(out);

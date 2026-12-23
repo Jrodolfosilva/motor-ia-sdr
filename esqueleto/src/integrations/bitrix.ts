@@ -47,11 +47,15 @@ export interface Bitrix {
    * webhook. false = o lead não tem chat ativo (quem chama envia por outro caminho).
    */
   sendToChat(leadId: string | number, text: string): Promise<boolean>;
+  /** Envia arquivo no chat do lead, com as mesmas regras de `sendToChat`. */
+  sendFileToChat(leadId: string | number, file: { name: string; data: Buffer }, caption?: string | null): Promise<boolean>;
   /**
    * Link do arquivo (áudio/imagem/doc) que o conector postou no chat do lead para a mensagem `wamid`
-   * (params.CONNECTOR_MID). O Fale Fácil põe ali um link público (media.falefacilchat.com.br). null = não achou.
+   * (params.CONNECTOR_MID): anexo do chat (precisa do escopo "disk") ou link público do Fale Fácil no texto.
+   * `join` = se o usuário do webhook não participa do chat, entra para poder ler o anexo. null = ainda não chegou.
+   * O link de anexo leva a credencial do webhook: não registrar em log.
    */
-  mediaUrlInChat(leadId: string | number, wamid: string): Promise<string | null>;
+  mediaUrlInChat(leadId: string | number, wamid: string, join?: boolean): Promise<string | null>;
   /** Leads criados a partir de `since` (mais novos primeiro, até `max`). */
   recentLeads(since: Date, max?: number): Promise<Record<string, any>[]>;
   /** Etapa e responsável atuais dos leads. `converted`/`lost` = etapa final de ganho/perda. */
@@ -115,6 +119,26 @@ export function bitrix(webhookUrl: string, fetchImpl: typeof fetch = fetch): Bit
     const chatId = Math.max(...ids);
     chatCache.set(key, { at: Date.now(), chatId });
     return chatId;
+  }
+
+  /**
+   * Escreve no chat ativo do lead. Usuário do webhook fora do chat: entra na conversa (sem interceptar o operador)
+   * e tenta de novo. O Bitrix responde "CANCELED: Você não pode enviar mensagens…" ou "ACCESS_DENIED".
+   * join = entra como participante; não aceita a conversa (o SDR da fila continua responsável).
+   */
+  async function writeToChat(leadId: string | number, send: (dialogId: string) => Promise<unknown>): Promise<boolean> {
+    const chatId = await activeChat(leadId);
+    if (!chatId) return false;
+    try {
+      await send(`chat${chatId}`);
+    } catch (e) {
+      const msg = (e as Error).message;
+      if (/insufficient_scope|higher privileges/i.test(msg)) throw new BitrixError('webhook sem a permissão "Bate-papo e notificações (im)"');
+      if (!/access|acesso|permission|canceled|não pode enviar|cannot send/i.test(msg)) throw e;
+      await call('imopenlines.session.join', { CHAT_ID: chatId }).catch(() => null);
+      await send(`chat${chatId}`);
+    }
+    return true;
   }
 
   async function call<T = any>(method: string, params: Record<string, unknown> = {}): Promise<T> {
@@ -221,28 +245,29 @@ export function bitrix(webhookUrl: string, fetchImpl: typeof fetch = fetch): Bit
       return null;
     },
     async sendToChat(leadId, text) {
-      const chatId = await activeChat(leadId);
-      if (!chatId) return false;
-      const send = () => call('im.message.add', { DIALOG_ID: `chat${chatId}`, MESSAGE: text.slice(0, 20000) });
-      try {
-        await send();
-      } catch (e) {
-        // usuário do webhook fora do chat: entra na conversa (sem interceptar o operador) e tenta de novo.
-        // O Bitrix responde "CANCELED: Você não pode enviar mensagens para o bate-papo especificado."
-        const msg = (e as Error).message;
-        if (/insufficient_scope|higher privileges/i.test(msg)) throw new BitrixError('webhook sem a permissão "Bate-papo e notificações (im)"');
-        if (!/access|acesso|permission|canceled|não pode enviar|cannot send/i.test(msg)) throw e;
-        // join = entra como participante; não aceita a conversa (o SDR da fila continua responsável)
-        await call('imopenlines.session.join', { CHAT_ID: chatId }).catch(() => null);
-        await send();
-      }
-      return true;
+      return writeToChat(leadId, (dialogId) => call('im.message.add', { DIALOG_ID: dialogId, MESSAGE: text.slice(0, 20000) }));
     },
-    async mediaUrlInChat(leadId, wamid) {
+    async sendFileToChat(leadId, file, caption) {
+      const fields = { name: file.name, content: file.data.toString('base64'), ...(caption ? { message: caption } : {}) };
+      return writeToChat(leadId, (dialogId) => call('im.v2.File.upload', { dialogId, fields }));
+    },
+    async mediaUrlInChat(leadId, wamid, join = false) {
       const chatId = await activeChat(leadId);
       if (!chatId) return null;
       const r: any = await call('im.dialog.messages.get', { DIALOG_ID: `chat${chatId}`, LIMIT: 50 });
-      return mediaUrlOf(r.result?.messages ?? [], wamid);
+      const messages = r.result?.messages ?? [];
+      const fileId = fileIdOf(messages, wamid);
+      if (!fileId) return mediaUrlOf(messages, wamid);
+      const url = async () => String((await call('disk.file.get', { id: fileId })).result?.DOWNLOAD_URL ?? '') || null;
+      try {
+        return await url();
+      } catch (e) {
+        const msg = (e as Error).message;
+        if (/insufficient_scope|higher privileges/i.test(msg)) throw new BitrixError('webhook sem a permissão "Drive (disk)"');
+        if (!join || !/access|acesso/i.test(msg)) throw e;
+        await call('imopenlines.session.join', { CHAT_ID: chatId }).catch(() => null);
+        return url();
+      }
     },
     async recentLeads(since, max = 500) {
       return all('crm.lead.list', {
@@ -281,9 +306,16 @@ export function bitrix(webhookUrl: string, fetchImpl: typeof fetch = fetch): Bit
 /** Texto sem BB code (a mensagem da lead não pode virar link/formatação no aviso). */
 const plain = (s: string) => s.replace(/\[/g, '(').replace(/\]/g, ')').trim();
 
+const byWamid = (messages: any[], wamid: string) => messages.find((x) => [x.params?.CONNECTOR_MID ?? []].flat().map(String).includes(wamid));
+
+/** Id (Drive) do anexo da mensagem do chat cujo CONNECTOR_MID é `wamid`. */
+export function fileIdOf(messages: any[], wamid: string): number | null {
+  return Number([byWamid(messages, wamid)?.params?.FILE_ID ?? []].flat()[0]) || null;
+}
+
 /** Link de arquivo na mensagem do chat cujo CONNECTOR_MID é `wamid` (o do Fale Fácil primeiro). */
 export function mediaUrlOf(messages: any[], wamid: string): string | null {
-  const m = messages.find((x) => [x.params?.CONNECTOR_MID ?? []].flat().map(String).includes(wamid));
+  const m = byWamid(messages, wamid);
   if (!m) return null;
   const urls = [...String(m.text ?? '').matchAll(/\[URL(?:=([^\]]+))?\]([^[]*)\[\/URL\]|(https?:\/\/[^\s[\]]+)/gi)]
     .map((x) => (x[1] || x[2] || x[3] || '').trim()).filter((u) => /^https?:\/\//.test(u));

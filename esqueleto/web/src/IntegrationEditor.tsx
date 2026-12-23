@@ -199,11 +199,11 @@ export default function IntegrationEditor({ agentKey, value, templates, openingI
       <h3>1. Chaves e endereços</h3>
       <p className="muted">Ficam só no servidor (não vão para o kit.json nem são copiadas ao duplicar o agente).</p>
       <SecretInput label="API key do Fale Fácil" state={info?.secrets.falefacil_api_key} placeholder="chave da conexão" onSave={saveSecret('falefacil_api_key')}
-        hint="Painel do Fale Fácil → Minhas Conexões → a conexão do número → API." />
+        hint="Opcional quando a IA envia pelo chat do Bitrix: serve de reserva e para template. Painel do Fale Fácil → Minhas Conexões → a conexão do número → API." />
       <SecretInput label="Token de validação do webhook (Fale Fácil)" state={info?.secrets.falefacil_webhook_token} placeholder="X-Webhook-Token" onSave={saveSecret('falefacil_webhook_token')}
         hint="Configurações da conexão → aba Desenvolvedor → Token de validação. Com ele, só o Fale Fácil consegue chamar o nosso webhook." />
       <SecretInput label="Webhook de entrada do Bitrix" state={info?.secrets.bitrix_webhook_url} placeholder="https://prevx.bitrix24.com.br/rest/61/xxxxxxxx/" onSave={saveSecret('bitrix_webhook_url')}
-        hint="Bitrix → Aplicativos → Recursos para desenvolvedores → Outros → Webhook de entrada. Permissões: CRM, Usuários, Canais Abertos." />
+        hint="Bitrix → Aplicativos → Recursos para desenvolvedores → Outros → Webhook de entrada. Permissões: CRM, Usuários, Canais Abertos, Bate-papo e notificações (im), Drive (disk)." />
       {info && (
         <>
           <UrlRow label="Endpoint de destino no Fale Fácil" url={info.urls.falefacil_webhook}
@@ -409,7 +409,7 @@ export default function IntegrationEditor({ agentKey, value, templates, openingI
         </select>
         <small>
           {cfg.send_via === 'bitrix'
-            ? 'A IA escreve no chat do Canal Aberto do lead como o usuário do webhook. Template e mídia continuam pela API do Fale Fácil. A IA NÃO para quando alguém da equipe escreve: para assumir, mova o card para fora das etapas da IA. Sem chat ativo, envia pela API.'
+            ? 'A IA escreve no chat do Canal Aberto do lead como o usuário do webhook. Áudio, imagem e arquivo também vão pelo chat; template só pela API do Fale Fácil. A IA NÃO para quando alguém da equipe escreve: para assumir, mova o card para fora das etapas da IA. Se o chat falhar, envia pela API; sem API key, a IA sai e o card vai para a equipe.'
             : 'A IA para sozinha quando alguém da equipe escreve no chat do lead.'}
         </small>
       </label>
