@@ -404,9 +404,12 @@
         "visita_realizada": "76",
         "ganho": "77",
         "perdido": "78",
-        "fornecedores": "86"
+        "fornecedores": "86",
+        "atendimento_ia": "99"
       },
-      "active_stages": [],
+      "active_stages": [
+        "99"
+      ],
       "field_map": [],
       "handoff": {
         "transfer_type": "user",
