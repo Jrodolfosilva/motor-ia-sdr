@@ -28,7 +28,10 @@ export const repliesToUnreadable = (agent: Agent, kind: 'audio' | 'file') =>
   !!agent.guardrails && (kind === 'audio' ? !!agent.guardrails.audio_fail_reply : (agent.guardrails.file_fail_action ?? 'reply') === 'reply' && !!agent.guardrails.file_fail_reply);
 
 /** Toda foto/PDF da lead é aceita como documento, sem pedir reenvio (a equipe confere o arquivo). */
-export const acceptsEveryFile = (agent: Agent) => agent.guardrails?.file_fail_action === 'accept';
+export const acceptsEveryFile = (agent: Agent) => agent.guardrails?.file_fail_action === 'accept' || filesGoToTeam(agent);
+
+/** Toda foto/PDF passa a conversa para a equipe, sem a IA ler o arquivo (não chama o modelo de visão). */
+export const filesGoToTeam = (agent: Agent) => agent.guardrails?.file_fail_action === 'team';
 
 /** Avisos fixos para as mídias novas que a IA não consegue usar. Sem guardrails = nenhum (comportamento antigo). */
 export function mediaNotices(agent: Agent, fresh: StoredMessage[]): string[] {

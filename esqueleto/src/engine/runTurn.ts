@@ -14,7 +14,7 @@ import { productMediaFor } from './products';
 import { nextFaqReplies, sendFaqReply, type FaqPick } from './faq';
 import { buildFormConfirmation } from './formConfirmation';
 import { fixExtractedFutureDates, normalizeKnownDates } from './rules/dates';
-import { acceptsEveryFile, mediaNotices, newInbound, repliesToUnreadable } from './guardrails';
+import { acceptsEveryFile, filesGoToTeam, mediaNotices, newInbound, repliesToUnreadable } from './guardrails';
 import { classificationEvent, fireCrm } from './crm';
 import {
   explanationMessages, explanationReady, receptionFor, sendReception, splitAroundExplanation, type ExplanationState,
@@ -164,7 +164,8 @@ export async function runTurn(ctx: TurnContext): Promise<void> {
 
   // 4. ler imagens/PDF pendentes ANTES da recepção: se o lead abriu a conversa mandando um
   //    arquivo e a recepção "espera o lead", o arquivo já fica lido para o próximo turno
-  const mediaOk = await analyzePendingMedia(ctx);
+  const toTeam = filesGoToTeam(agent);
+  const mediaOk = toTeam || (await analyzePendingMedia(ctx));
   // avisos fixos (vídeo, áudio/arquivo que não deu pra usar) para as mensagens novas - calculado
   // antes da recepção, porque depois dela a "última fala do atendimento" muda
   const fresh = newInbound(await store.recentMessages(HISTORY_LIMIT));
@@ -176,13 +177,13 @@ export async function runTurn(ctx: TurnContext): Promise<void> {
     known = await acceptAsDocuments(ctx, files, known);
     const allDocs = agent.required_documents.length > 0 && agent.required_documents.every((d) => filled(known[d.key]));
     // arquivo que a IA não abriu/leu: sem avisar a lead, a equipe confere direto
-    const unread = files.some((m) => !m.aiAnalysis || 'failed' in m.aiAnalysis);
+    const unread = toTeam || files.some((m) => !m.aiAnalysis || 'failed' in m.aiAnalysis);
     if (allDocs) await fireCrm(ctx, 'documentos_completos');
     if (allDocs || unread) {
       // classifica antes de passar (Elegível, Urgente, Mãe de guia…): o card ganha a classificação e as
       // etiquetas dela. Sem classificação que qualifique, passa como "documento recebido".
       const cls = await classifyOnFiles(ctx, known, progress());
-      const summary = [cls?.summary, filesSummary(files)].filter(Boolean).join('\n\n');
+      const summary = [cls?.summary, filesSummary(files, toTeam)].filter(Boolean).join('\n\n');
       return handOff(ctx, 'file_received', cls?.key ?? null, summary, cls?.confidence ?? null);
     }
   }
@@ -452,11 +453,11 @@ async function classifyOnFiles(
   }
 }
 
-export function filesSummary(files: StoredMessage[]): string {
+export function filesSummary(files: StoredMessage[], notRead = false): string {
   const lines = files.map((m) => {
     const kind = m.type === 'image' ? 'Foto' : 'Arquivo';
     const a = m.aiAnalysis && !('failed' in m.aiAnalysis) ? m.aiAnalysis : null;
-    return a ? `- ${kind} (${a.tipo ?? 'outro'}): ${String(a.resumo ?? '').trim()}` : `- ${kind}: a IA não conseguiu abrir, conferir no chat.`;
+    return a ? `- ${kind} (${a.tipo ?? 'outro'}): ${String(a.resumo ?? '').trim()}` : `- ${kind}: ${notRead ? '' : 'a IA não conseguiu abrir, '}conferir no chat.`;
   });
   return `Lead mandou ${files.length === 1 ? 'arquivo' : `${files.length} arquivos`} no WhatsApp:\n${lines.join('\n')}`;
 }

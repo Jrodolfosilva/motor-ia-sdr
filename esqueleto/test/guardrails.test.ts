@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Agent, Guardrails, LlmProvider, LlmResult } from '../src/engine/types';
 import { intake, runTurn } from '../src/engine/runTurn';
 import { appendUser, buildSimulatorContext, createSession } from '../src/adapters/simulator';
@@ -133,6 +133,27 @@ describe('conduta e limites', () => {
     const ctx = buildSimulatorContext(s, agent(guard({ file_fail_action: 'accept' })), llm(), noVision);
     const m = appendUser(s, { type: 'image', body: '', mediaPath: null });
     expect(await intake(ctx, m, true)).toBe('schedule');
+  });
+
+  it('ação "team": foto vai para a equipe sem ser lida nem avisar a lead', async () => {
+    const s = createSession('a', '5511999990000');
+    const analyze = vi.fn();
+    const ctx = buildSimulatorContext(s, agent(guard({ file_fail_action: 'team' })), llm(), { supports: () => true, analyze } as any);
+    const m = appendUser(s, { type: 'image', body: '', mediaPath: 'sim/x.png' });
+    expect(await intake(ctx, m, true)).toBe('schedule');
+    await runTurn(ctx);
+    expect(analyze).not.toHaveBeenCalled();
+    expect(s.state.handoffReason).toBe('file_received');
+    expect(texts(s)).not.toContain('Não consegui abrir o arquivo, manda de novo?');
+  });
+
+  it('ação "team": áudio transcrito segue com a IA', async () => {
+    const s = createSession('a', '5511999990000');
+    const ctx = buildSimulatorContext(s, agent(guard({ file_fail_action: 'team' })), llm(), noVision);
+    const m = appendUser(s, { type: 'audio', body: '', transcript: 'trabalhei até setembro' });
+    expect(await intake(ctx, m, true)).toBe('schedule');
+    await runTurn(ctx);
+    expect(s.state.status).toBe('active');
   });
 
   it('sem conduta configurada: áudio sem transcrição passa para humano no intake', async () => {

@@ -233,9 +233,10 @@ export interface Guardrails {
    * Foto/PDF da lead: 'reply' = arquivo ilegível ganha a mensagem fixa e a conversa segue;
    * 'handoff' = arquivo ilegível passa para humano; 'accept' = toda foto/PDF conta como o próximo
    * documento do roteiro (sem pedir reenvio); lido, a IA pede o seguinte e, com todos recebidos,
-   * passa para a equipe; não lido, passa direto para a equipe sem avisar a lead.
+   * passa para a equipe; não lido, passa direto para a equipe sem avisar a lead;
+   * 'team' = a IA não lê: toda foto/PDF passa a conversa para a equipe, sem avisar a lead.
    */
-  file_fail_action?: 'reply' | 'handoff' | 'accept';
+  file_fail_action?: 'reply' | 'handoff' | 'accept' | 'team';
 }
 
 /** Módulo de explicação: mensagens fixas entre as perguntas e o pedido de documentos. */
