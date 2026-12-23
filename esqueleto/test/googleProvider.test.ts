@@ -97,6 +97,11 @@ describe('status e custo', () => {
     expect(geminiPrice('gemini-inexistente')).toBeNull();
   });
 
+  it('áudio: 3.1 Flash-Lite cobra entrada em dobro e sai mais caro que o 3.5', () => {
+    expect(geminiPrice('gemini-3.1-flash-lite')!.per_minute).toBeCloseTo(0.0012225, 7);
+    expect(geminiPrice('gemini-3.5-flash-lite')!.per_minute).toBeCloseTo(0.0010135, 7);
+  });
+
   it('raciocínio que só aparece no total conta como saída', () => {
     expect(usageFromRaw({ usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 150 } })).toEqual({ input: 100, output: 50, cached: 0 });
   });

@@ -78,10 +78,19 @@ function Text({ label, value, onChange, placeholder, hint }: {
 type AiProvider = 'together' | 'google';
 const providerOf = (model: string): AiProvider => (/^(models\/)?gemini-/i.test(model.trim()) ? 'google' : 'together');
 const AI_KEY_ENV: Record<AiProvider, string> = { together: 'TOGETHER_API_KEY', google: 'GEMINI_API_KEY' };
-const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-helium', 'gemini-4-neon'];
+/** Sugestões do mais barato ao mais caro (US$ por 1M tokens, entrada / saída; conferido em 23/12/2026). */
+const GEMINI_MODELS: [id: string, note: string][] = [
+  ['gemini-3.5-flash-lite', 'US$ 0,30 / 2,50 · recomendado, mais barato para áudio'],
+  ['gemini-3.1-flash-lite', 'US$ 0,25 / 1,50 · o Google desliga em 07/05/2027'],
+  ['gemini-3.8-flash', 'US$ 0,75 / 3,75 · dobra em 01/01/2027'],
+  ['gemini-helium', 'US$ 1,50 / 7,50'],
+  ['gemini-4-hydrogen', 'US$ 1,50 / 7,50'],
+  ['gemini-4-neon', 'US$ 3,00 / 15,00'],
+];
+/** Mais barato sem data para sair do ar; lê imagem, PDF e áudio. */
+const GEMINI_CHEAP = 'gemini-3.5-flash-lite';
 const GOOGLE_DEFAULT = {
-  responder: 'gemini-3.8-flash', extractor: 'gemini-3.5-flash-lite', qualifier: 'gemini-3.5-flash-lite',
-  vision: 'gemini-3.8-flash', transcription: 'gemini-3.5-flash-lite',
+  responder: GEMINI_CHEAP, extractor: GEMINI_CHEAP, qualifier: GEMINI_CHEAP, vision: GEMINI_CHEAP, transcription: GEMINI_CHEAP,
 };
 const MODEL_ROLES = [
   ['responder', 'Resposta (responder)', 'Escreve as mensagens para o lead.'],
@@ -150,7 +159,7 @@ function ModelPicker({ label, hint, value, inherited, suggest, togetherModel = T
           <option value="google">Google AI Studio</option>
         </select>
         <input aria-label={`${label}: modelo`} value={value ?? ''} placeholder={inherited || 'padrão'} list={provider === 'google' ? list : undefined} onChange={(e) => onChange(e.target.value)} />
-        <datalist id={list}>{GEMINI_MODELS.map((m) => <option key={m} value={m} />)}</datalist>
+        <datalist id={list}>{GEMINI_MODELS.map(([m, note]) => <option key={m} value={m}>{note}</option>)}</datalist>
       </div>
       <small>{hint}{!keys[provider] && ` ⚠️ ${AI_KEY_ENV[provider]} não definida no servidor.`}</small>
     </div>

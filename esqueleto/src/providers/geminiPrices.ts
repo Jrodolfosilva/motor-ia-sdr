@@ -14,6 +14,8 @@ const TABLE: Record<string, Row> = {
   'gemini-3.5-flash-lite': [0.3, 2.5, 0.03],
   'gemini-3.1-flash-lite': [0.25, 1.5, 0.025],
 };
+/** Entrada de áudio com preço próprio (nos outros é igual à de texto). */
+const AUDIO_INPUT: Record<string, number> = { 'gemini-3.1-flash-lite': 0.5 };
 /** Metade do preço até 31/12/2026. */
 const PROMO = new Set(['gemini-3.8-flash', 'gemini-3.6-flash']);
 const PROMO_END = Date.parse('2027-01-01T00:00:00-08:00');
@@ -28,5 +30,5 @@ export function geminiPrice(model: string, now = Date.now()): ModelPrice | null 
   if (!row) return null;
   const k = PROMO.has(id) && now < PROMO_END ? 0.5 : 1;
   const [input, output, cached_input] = row.map((v) => v * k);
-  return { input, output, cached_input, per_minute: (AUDIO_IN_PER_MIN * input + TEXT_OUT_PER_MIN * output) / 1_000_000 };
+  return { input, output, cached_input, per_minute: (AUDIO_IN_PER_MIN * (AUDIO_INPUT[id] ?? input) + TEXT_OUT_PER_MIN * output) / 1_000_000 };
 }

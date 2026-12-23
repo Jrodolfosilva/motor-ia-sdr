@@ -32,6 +32,7 @@ Uma resposta pode ter **texto + várias tool calls ao mesmo tempo** (ex.: respon
 - `reasoning_effort: low`; `enum` só em campos de texto (`geminiSchema`).
 - Áudio: `models/{modelo}:generateContent` com o arquivo em `inlineData`.
 - Preços: tabela manual em `providers/geminiPrices.ts`.
+- Padrão ao escolher Google no painel: `gemini-3.5-flash-lite` em tudo (mais barato sem data de desligamento; o `gemini-3.1-flash-lite` sai do ar em 07/05/2027).
 
 ## Anthropic
 - `POST https://api.anthropic.com/v1/messages`, headers `x-api-key`, `anthropic-version`.
