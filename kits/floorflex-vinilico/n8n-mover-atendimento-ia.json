@@ -1,0 +1,84 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ff-entrada",
+              "leftValue": "={{ $json.contact?.kanban_stage }}",
+              "rightValue": 72,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1536,
+        -272
+      ],
+      "id": "5b0d6c5e-3f0e-4b53-9a53-6f1f0c2b7a01",
+      "name": "Está em Entrada do Lead?",
+      "notes": "72 = Entrada do Lead. Quem já está em outra etapa (Orçamento, Ganho...) não volta para a IA."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://sendgreen.lp10x.com.br/api/v1/contacts/stage",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ phone: $json.contact.phone, stage_id: 99 }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        -288
+      ],
+      "id": "5b0d6c5e-3f0e-4b53-9a53-6f1f0c2b7a02",
+      "name": "Mover para Atendimento IA",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "tSUXGayDkb2sJUMr",
+          "name": "SendGreen FloorFlex"
+        }
+      },
+      "notes": "99 = Atendimento IA"
+    }
+  ],
+  "connections": {
+    "Está em Entrada do Lead?": {
+      "main": [
+        [
+          {
+            "node": "Mover para Atendimento IA",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  }
+}

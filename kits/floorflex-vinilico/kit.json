@@ -410,7 +410,20 @@
       "active_stages": [
         "99"
       ],
-      "field_map": [],
+      "field_map": [
+        {
+          "crm_field": "cidade",
+          "key": "cidade"
+        },
+        {
+          "crm_field": "metragem",
+          "key": "metragem"
+        },
+        {
+          "crm_field": "terreo",
+          "key": "terreo"
+        }
+      ],
       "handoff": {
         "transfer_type": "user",
         "transfer_id": null,

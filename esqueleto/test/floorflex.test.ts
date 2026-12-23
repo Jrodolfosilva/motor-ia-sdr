@@ -5,6 +5,8 @@ import { readKitJson } from '../src/adapters/kitRepo';
 import { appendUser, buildSimulatorContext, createSession } from '../src/adapters/simulator';
 import { productsBlock } from '../src/engine/products';
 import { runTurn } from '../src/engine/runTurn';
+import { sendgreenKnownFields } from '../src/integrations/sendgreenLive';
+import { integrationOf } from '../src/integrations/types';
 
 const noVision = { supports: () => false, analyze: async () => null };
 
@@ -26,8 +28,8 @@ function llm(extractions: Record<string, string>[]) {
   } as any;
 }
 
-async function talk(kit: string, turns: string[], extractions: Record<string, string>[]) {
-  const s = createSession('floorflex', '5548999990000', {});
+async function talk(kit: string, turns: string[], extractions: Record<string, string>[], known: Record<string, unknown> = {}) {
+  const s = createSession('floorflex', '5548999990000', known);
   const a = agent(kit);
   const model = llm(extractions);
   for (const t of turns) {
@@ -65,6 +67,20 @@ describe('kits FloorFlex (um por conexão do WhatsApp)', () => {
     expect(out[1]).toContain('1️⃣ *Cidade de instalação:*');
     expect(out[1]).toContain('4️⃣ É pavimento térreo?');
     expect(s.customFields).toEqual({});
+  });
+
+  it('lead do popup do site: não pergunta de novo o que o formulário já trouxe', async () => {
+    const cfg = integrationOf(readKitJson(join(__dirname, '../../kits/floorflex-vinilico/kit.json')))!;
+    const known = sendgreenKnownFields({
+      phone: '+5548999990000', name: 'Ana',
+      custom_fields: { origem: 'Popup site', cidade: 'Tubarão', terreo: '', metragem: 'Até 50 m²', instalacao: 'Sim', email: '' },
+    }, cfg);
+    expect(known).toEqual({ nome: 'Ana', cidade: 'Tubarão', metragem: 'Até 50 m²' });
+    const { s, out } = await talk('vinilico', ['Olá, FloorFlex! Gostaria de um orçamento.'], [{}], known);
+    expect(out[1]).toContain('1️⃣ *Móveis no ambiente:*');
+    expect(out[1]).toContain('2️⃣ É pavimento térreo?');
+    expect(out[1]).not.toMatch(/Cidade de instalação|Metragem do espaço/);
+    expect(s.state.status).toBe('active');
   });
 
   it('catálogo sem preço, sem link e sem aviso de suplemento', () => {

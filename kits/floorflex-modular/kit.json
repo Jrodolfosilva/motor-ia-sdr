@@ -402,7 +402,16 @@
       "active_stages": [
         "99"
       ],
-      "field_map": [],
+      "field_map": [
+        {
+          "crm_field": "cidade",
+          "key": "cidade"
+        },
+        {
+          "crm_field": "metragem",
+          "key": "metragem"
+        }
+      ],
       "handoff": {
         "transfer_type": "user",
         "transfer_id": null,
