@@ -149,6 +149,8 @@ export async function runTurn(ctx: TurnContext): Promise<void> {
     }
 
     // pendências: "depois" / "não tem" / "recusou" (mesma resposta de novo soma +1)
+    // a lista de abertura ainda não saiu: ninguém perguntou nada, então não há resposta vaga nem recusa
+    if (agent.explanation?.enabled && agent.explanation.at_start && !(await store.loadState()).explanationSent) ex.pending = {};
     const nextPending = { ...pending };
     for (const k of Object.keys(ex.collected)) delete nextPending[k];
     for (const [k, p] of Object.entries(ex.pending)) {
@@ -268,7 +270,8 @@ export async function runTurn(ctx: TurnContext): Promise<void> {
 
     // marcos do roteiro → CRM (cada um uma vez por conversa)
     const done = new RequiredFieldsStatus(agent.required_fields, known, agent.required_documents, progress());
-    if (agent.required_fields.length && explanationReady(agent, done)) await fireCrm(ctx, 'perguntas_completas');
+    const answered = agent.explanation?.at_start ? !done.missingQuestions().length : explanationReady(agent, done);
+    if (agent.required_fields.length && answered) await fireCrm(ctx, 'perguntas_completas');
     for (const d of agent.required_documents) if (filled(known[d.key])) await fireCrm(ctx, `documento_recebido:${d.key}`, d.label);
     if (agent.required_documents.length && agent.required_documents.every((d) => filled(known[d.key]))) await fireCrm(ctx, 'documentos_completos');
     for (const k of Object.keys(ex.pending)) await fireCrm(ctx, `pendencia_registrada:${k}`);

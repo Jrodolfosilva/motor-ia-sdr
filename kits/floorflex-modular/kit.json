@@ -3,7 +3,7 @@
   "template": false,
   "engine_version": "v2",
   "kit": {
-    "name": "FloorFlex",
+    "name": "FloorFlex Modular",
     "category": "orcamento_servicos",
     "company_info": "FloorFlex Soluções Esportivas e Decorativas (CNPJ 54.297.521/0001-81). Venda e instalação de pisos vinílicos e rodapés, pisos modulares para quadras e playgrounds, pisos de borracha para academia e playground e grama sintética.\nSede: R. Julieta Josina Alexandre, nº 70, Sangão/SC, CEP 88717-000. Site: https://floorflex.com.br. E-mail: contato@floorflex.com.br. Instagram: @floorflexsolucoes.\nWhatsApp: (48) 99217-9042 e (48) 99650-2684.\nAtendimento: piso vinílico em toda a região da AMUREL e da AMREC (sul de Santa Catarina), com logística própria e equipe própria de instalação. Outras cidades e os demais produtos: a equipe confirma.\nMais de 100 projetos entregues e mais de 100 clientes satisfeitos (dados do site).\nOrçamento gratuito e personalizado, feito pela equipe. Preço por m², prazo, frete, garantia e formas de pagamento: não cadastrados aqui, a equipe informa no orçamento.",
     "faq": [
@@ -183,7 +183,7 @@
     }
   },
   "agent": {
-    "name": "FloorFlex - SDR (recepção)",
+    "name": "FloorFlex Modular - SDR (recepção)",
     "guardrails": {
       "rules": [
         "Assunto fora do escopo (política, religião, futebol, piadas): responda com leveza em 1 frase que por aqui você ajuda com os pisos da FloorFlex e volte à conversa.",
@@ -228,9 +228,7 @@
     "explanation": {
       "enabled": true,
       "after": "wait",
-      "trigger_fields": [
-        "produto"
-      ],
+      "trigger_fields": [],
       "messages": [
         {
           "kind": "text",
@@ -238,7 +236,8 @@
           "text": "Para seguir com o seu atendimento, me confirma, por favor:\n\n{perguntas}"
         }
       ],
-      "variants": []
+      "variants": [],
+      "at_start": true
     },
     "fallback_message": "Só um instante, tive uma instabilidade aqui - já te respondo 🙏",
     "fallback_action": "handoff",
@@ -252,20 +251,16 @@
       "falar com alguém",
       "falar com vendedor",
       "falar com um vendedor",
-      "reclamação"
+      "reclamação",
+      "currículo",
+      "curriculo",
+      "vaga de emprego",
+      "sou representante",
+      "representante comercial"
     ],
     "max_turns": 20,
     "debounce_seconds": 12,
     "required_fields": [
-      {
-        "key": "produto",
-        "label": "Produto que a pessoa procura. Salve EXATAMENTE um destes: \"vinílico\" (piso vinílico, laminado, rodapé, piso para casa, apartamento, escritório ou loja), \"modular\" (piso para quadra ou playground, piso esportivo), \"grama sintética\", \"piso de borracha\" (academia, emborrachado), \"a definir\" (quer piso, mas não sabe qual) ou \"outro assunto\" (só quando ficar claro que NÃO é orçamento: fornecedor ou alguém vendendo algo, currículo/vaga, cobrança, cliente com obra em andamento ou pós-venda). Um \"oi\" ou \"quero informações\" não define o produto: não salve.",
-        "question": "Qual piso você procura: *vinílico* (casa, escritório, loja) ou *modular* (quadra, playground)?",
-        "followup": null,
-        "why": "Assim já direciono o seu atendimento.",
-        "help": "Pode me dizer onde o piso vai ser instalado que eu te ajudo.",
-        "note_label": "Produto"
-      },
       {
         "key": "cidade",
         "label": "Cidade de instalação (com o estado, se a pessoa disser)",
@@ -285,54 +280,11 @@
         "note_label": "Metragem"
       },
       {
-        "key": "moveis",
-        "label": "Móveis no ambiente. Salve \"com móveis\" ou \"livre\".",
-        "question": "*Móveis no ambiente:* O espaço já possui móveis instalados ou está livre para a instalação?",
-        "followup": null,
-        "insist": 1,
-        "ask_if": [
-          {
-            "field": "produto",
-            "operator": "contains_any",
-            "value": [
-              "vinilico"
-            ]
-          }
-        ],
-        "note_label": "Móveis no ambiente"
-      },
-      {
-        "key": "terreo",
-        "label": "É pavimento térreo? Salve \"sim\" ou \"não\" (com o andar, se a pessoa disser).",
-        "question": "É pavimento térreo?",
-        "followup": null,
-        "insist": 1,
-        "ask_if": [
-          {
-            "field": "produto",
-            "operator": "contains_any",
-            "value": [
-              "vinilico"
-            ]
-          }
-        ],
-        "note_label": "Pavimento térreo"
-      },
-      {
         "key": "tipo_espaco",
-        "label": "Tipo de espaço do piso modular. Salve \"quadra\", \"playground\" ou o que a pessoa disser.",
+        "label": "Tipo de espaço. Salve \"quadra\" ou \"playground\". Se for outro lugar ou outro produto, salve o que a pessoa disser (ex: \"academia, piso de borracha\", \"casa, quer vinílico\").",
         "question": "O espaço é quadra ou playground?",
         "followup": null,
         "insist": 1,
-        "ask_if": [
-          {
-            "field": "produto",
-            "operator": "contains_any",
-            "value": [
-              "modular"
-            ]
-          }
-        ],
         "note_label": "Quadra ou playground"
       }
     ],
@@ -340,65 +292,14 @@
     "documents_enabled": false,
     "classification_labels": [
       {
-        "key": "outro_assunto",
-        "label": "Outro assunto (não é orçamento)",
-        "description": "Fornecedor, currículo, cobrança, pós-venda ou outro assunto que não é orçamento de piso.",
-        "outcome": "disqualify",
-        "rules": [
-          {
-            "field": "produto",
-            "operator": "contains_any",
-            "value": [
-              "outro assunto"
-            ]
-          }
-        ],
-        "disqualify_message": "Certo! Já passei a sua mensagem para a nossa equipe, que segue com você por aqui 😊"
-      },
-      {
-        "key": "orcamento_vinilico",
-        "label": "Orçamento: piso vinílico",
-        "description": "Quer piso vinílico e respondeu as perguntas.",
+        "key": "orcamento",
+        "label": "Perguntas respondidas (número Modular)",
+        "description": "Respondeu as perguntas do projeto: a equipe faz o orçamento.",
         "outcome": "qualify",
         "rules": [
           {
-            "field": "produto",
-            "operator": "contains_any",
-            "value": [
-              "vinilico"
-            ]
-          }
-        ]
-      },
-      {
-        "key": "orcamento_modular",
-        "label": "Orçamento: piso modular",
-        "description": "Quer piso modular (quadra ou playground) e respondeu as perguntas.",
-        "outcome": "qualify",
-        "rules": [
-          {
-            "field": "produto",
-            "operator": "contains_any",
-            "value": [
-              "modular"
-            ]
-          }
-        ]
-      },
-      {
-        "key": "orcamento_outros",
-        "label": "Orçamento: outros produtos",
-        "description": "Quer grama sintética, piso de borracha ou ainda não definiu o piso, e respondeu as perguntas.",
-        "outcome": "qualify",
-        "rules": [
-          {
-            "field": "produto",
-            "operator": "contains_any",
-            "value": [
-              "grama",
-              "borracha",
-              "a definir"
-            ]
+            "field": "cidade",
+            "operator": "present"
           }
         ]
       }
@@ -476,7 +377,7 @@
       "vision": "nvidia/NVIDIA-Nemotron-3.5-Super-VL"
     },
     "test_lead": {
-      "cold_message": "Olá, FloorFlex. Estou entrando em contato através do site.",
+      "cold_message": "Olá, FloorFlex. Estou interessado em um orçamento personalizado para minha quadra.",
       "name": "Lead",
       "phone": "5548999990000",
       "form_answers": {},

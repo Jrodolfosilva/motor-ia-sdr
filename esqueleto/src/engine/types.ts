@@ -244,6 +244,8 @@ export interface Guardrails {
 /** Módulo de explicação: mensagens fixas entre as perguntas e o pedido de documentos. */
 export interface ExplanationModule {
   enabled: boolean;
+  /** Sai logo depois da recepção, sem esperar nenhuma resposta (ex: lista {perguntas} na abertura). Ignora trigger_fields. */
+  at_start?: boolean;
   /** Mensagens em ordem (texto, áudio ou vídeo). `{perguntas}` no texto = lista numerada das perguntas que ainda faltam. */
   messages: ReceptionMessage[];
   /** Depois de enviar: IA já pede o 1º documento, ou espera o lead responder. */

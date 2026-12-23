@@ -55,6 +55,9 @@ const PENDING_TOOL: ToolDef = {
   },
 };
 
+/** Valor que só diz que o dado não existe: o modelo às vezes "salva" isso e a pergunta deixaria de ser feita. */
+const EMPTY_VALUE = /^(n[ãa]o\s+(foi\s+)?(informad|mencionad|especificad|fornecid|identificad|dit)[oa]|desconhecid[oa]|n\/a|null|undefined|none|-+)?\.?$/i;
+
 const scalar = (v: unknown) => (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v));
 
 /** Mensagens do lead depois da última fala da atendente (o que é "novo" neste turno). */
@@ -164,6 +167,7 @@ export async function extract(
     }
     if (call.name === 'salvar_dado_lead' && call.arguments.campo) {
       const k = String(call.arguments.campo);
+      if (EMPTY_VALUE.test(String(call.arguments.valor ?? '').trim())) continue;
       collected[k] = call.arguments.valor ?? null;
       const src = call.arguments.fonte;
       sources[k] = src === 'formulario' || src === 'documento' ? src : 'conversa';

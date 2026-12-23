@@ -126,6 +126,7 @@ export function explanationReady(
   agent: Agent,
   status: { fields: { key: string }[]; isSettled(k: string): boolean; isPendingResolved(k: string): boolean },
 ): boolean {
+  if (agent.explanation?.enabled && agent.explanation.at_start) return true;
   // pergunta condicional que não vale para esta lead (ask_if) não segura a explicação
   const conditional = new Set(agent.required_fields.filter((f) => f.ask_if?.length).map((f) => f.key));
   const keys = explanationTriggerKeys(agent).filter((k) => !conditional.has(k) || status.fields.some((f) => f.key === k));
