@@ -387,17 +387,7 @@
         "is_active": true
       }
     ],
-    "followup_hours": {
-      "days": [
-        1,
-        2,
-        3,
-        4,
-        5
-      ],
-      "start": "08:00",
-      "end": "18:00"
-    },
+    "followup_hours": null,
     "followup_final_wait_minutes": 1440,
     "followup_confirmation": null,
     "form_confirmation": {
