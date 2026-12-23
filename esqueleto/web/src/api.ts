@@ -409,6 +409,8 @@ export interface KitFile {
     followup_steps?: FollowUpStep[];
     followup_confirmation?: FollowUpStep[] | null;
     followup_final_wait_minutes?: number | null;
+    /** Dias (0 = domingo) e horário de Brasília em que o follow-up pode sair. Vazio = a qualquer hora. */
+    followup_hours?: { days: number[]; start: string; end: string } | null;
     bubble_delay?: BubbleDelay | null;
     reception?: Reception | null;
     explanation?: ExplanationModule | null;

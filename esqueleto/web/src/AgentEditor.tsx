@@ -1044,6 +1044,36 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
                 Onde não houver sequência própria, vale a padrão abaixo. Se ela responder, a sequência zera.
                 Use <code>{'{nome}'}</code> para o primeiro nome.
               </p>
+              <h3>Horário comercial</h3>
+              <label className="f f-check">
+                <input
+                  type="checkbox"
+                  checked={!!a.followup_hours}
+                  onChange={(e) => setAgent({ followup_hours: e.target.checked ? { days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00' } : null })}
+                />
+                Só mandar follow-up em horário comercial (Brasília). O que vencer fora dele sai na próxima abertura. Feriado não é considerado.
+              </label>
+              {a.followup_hours && (() => {
+                const h = a.followup_hours;
+                return (
+                  <>
+                    <div className="int-checks">
+                      {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((d, i) => (
+                        <label key={d} className="f f-check">
+                          <input
+                            type="checkbox"
+                            checked={h.days.includes(i)}
+                            onChange={(e) => setAgent({ followup_hours: { ...h, days: e.target.checked ? [...h.days, i].sort() : h.days.filter((x) => x !== i) } })}
+                          />
+                          {d}
+                        </label>
+                      ))}
+                    </div>
+                    <label className="f f-num"><span>Das</span><input type="time" value={h.start} onChange={(e) => setAgent({ followup_hours: { ...h, start: e.target.value } })} /></label>
+                    <label className="f f-num"><span>Até</span><input type="time" value={h.end} onChange={(e) => setAgent({ followup_hours: { ...h, end: e.target.value } })} /></label>
+                  </>
+                );
+              })()}
               <h3>Sequência padrão</h3>
               <FollowupSteps steps={a.followup_steps} onChange={(v) => setAgent({ followup_steps: v ?? [] })} />
               <h3>Lead de formulário parado na confirmação dos dados</h3>

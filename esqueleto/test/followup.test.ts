@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Agent, FollowUpStep } from '../src/engine/types';
-import { followupPlan, nextFollowup, renderFollowup, runFollowup } from '../src/engine/followup';
+import { followupPlan, nextBusinessTime, nextFollowup, renderFollowup, runFollowup } from '../src/engine/followup';
 import { buildSimulatorContext, createSession } from '../src/adapters/simulator';
 
 const steps = (...msgs: string[]): FollowUpStep[] =>
@@ -55,6 +55,25 @@ describe('follow-up por etapa', () => {
     expect(nextFollowup(a, known, state({ followupStepSent: 3 }), 100, 1)).toMatchObject({ kind: 'exhausted', dueAt: 160 });
     expect(nextFollowup(a, known, state({ followupStepSent: 3, followupDone: true }), 100, 1)).toBeNull();
     expect(nextFollowup(a, known, state({ status: 'handed_off' }), 100, 1)).toBeNull();
+  });
+
+  it('horário comercial: fora dele espera a próxima abertura', () => {
+    const h = { days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00' };
+    const br = (s: string) => Date.parse(`${s}:00-03:00`);
+    // 23/12/2026 = quarta; 25/12 = sexta
+    expect(nextBusinessTime(br('2026-12-23T10:30'), h)).toBe(br('2026-12-23T10:30'));
+    expect(nextBusinessTime(br('2026-12-23T07:10'), h)).toBe(br('2026-12-23T08:00'));
+    expect(nextBusinessTime(br('2026-12-23T22:30'), h)).toBe(br('2026-12-24T08:00'));
+    expect(nextBusinessTime(br('2026-12-25T18:00'), h)).toBe(br('2026-12-28T08:00'));
+    expect(nextBusinessTime(br('2026-12-27T12:00'), h)).toBe(br('2026-12-28T08:00'));
+    expect(nextBusinessTime(5, null)).toBe(5);
+    expect(nextBusinessTime(5, { days: [], start: '08:00', end: '18:00' })).toBe(5);
+    const a = agent({ followup_hours: h });
+    const due = (last: string, now: string) => nextFollowup(a, {}, state(), br(last), 60_000, br(now))!.dueAt;
+    expect(due('2026-12-23T17:55', '2026-12-23T17:55')).toBe(br('2026-12-24T08:00'));
+    // venceu às 10:10 e o servidor só voltou às 3h: não manda de madrugada
+    expect(due('2026-12-23T10:00', '2026-12-24T03:00')).toBe(br('2026-12-24T08:00'));
+    expect(due('2026-12-23T10:00', '2026-12-23T10:11')).toBe(br('2026-12-23T10:10'));
   });
 
   it('{nome} sempre some: a IA nunca chama a lead pelo nome', () => {

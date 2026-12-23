@@ -7,7 +7,7 @@ import { fireCrm } from './crm';
 import { findTemplate } from './templates';
 import { RequiredFieldsStatus } from './rules/requiredFields';
 import { teamNote } from './runTurn';
-import type { Agent, ConversationState, FollowUpStep, TurnContext } from './types';
+import type { Agent, ConversationState, FollowUpStep, FollowupHours, TurnContext } from './types';
 
 export interface FollowupPlan {
   /** Id da etapa: "confirmacao", "pergunta:<key>", "documento:<key>" ou "geral". */
@@ -37,6 +37,28 @@ export function followupPlan(agent: Agent, known: Record<string, unknown>, state
   return pick('geral', 'Padrão', null);
 }
 
+const DAY_MS = 86_400_000;
+const BRT_MS = 3 * 3_600_000; // Brasília, UTC-3 fixo
+const minutesOf = (hhmm: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm ?? '');
+  return m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
+};
+
+/** `at` se cai no horário comercial; senão, a próxima abertura. Horário vazio ou inválido = não muda. */
+export function nextBusinessTime(at: number, hours?: FollowupHours | null): number {
+  const start = minutesOf(hours?.start ?? '');
+  const end = minutesOf(hours?.end ?? '');
+  if (!hours?.days?.length || !(start < end)) return at;
+  const local = at - BRT_MS;
+  const midnight = Math.floor(local / DAY_MS) * DAY_MS;
+  for (let i = 0; i <= 7; i++) {
+    const day = midnight + i * DAY_MS;
+    if (!hours.days.includes(new Date(day).getUTCDay())) continue;
+    if (local < day + end * 60_000) return Math.max(local, day + start * 60_000) + BRT_MS;
+  }
+  return at;
+}
+
 export type FollowupDue =
   | { kind: 'step'; plan: FollowupPlan; index: number; dueAt: number }
   | { kind: 'exhausted'; plan: FollowupPlan; dueAt: number };
@@ -44,15 +66,18 @@ export type FollowupDue =
 /**
  * Próximo follow-up e quando ele vence. `lastAt` = hora da última mensagem da conversa (ms).
  * `minuteMs` deixa o teste local rápido (ex: 1000 = cada "minuto" configurado vira 1 segundo).
+ * Com `followup_hours`, o passo só vence em horário comercial (inclusive se já venceu e agora está fechado).
  */
 export function nextFollowup(
-  agent: Agent, known: Record<string, unknown>, state: ConversationState, lastAt: number, minuteMs = 60_000,
+  agent: Agent, known: Record<string, unknown>, state: ConversationState, lastAt: number, minuteMs = 60_000, now = Date.now(),
 ): FollowupDue | null {
   const plan = followupPlan(agent, known, state);
   if (!plan) return null;
   const sent = state.followupStepSent ?? 0;
   if (sent < plan.steps.length) {
-    return { kind: 'step', plan, index: sent, dueAt: lastAt + Math.max(0, plan.steps[sent].delay_minutes) * minuteMs };
+    let dueAt = nextBusinessTime(lastAt + Math.max(0, plan.steps[sent].delay_minutes) * minuteMs, agent.followup_hours);
+    if (dueAt < now && nextBusinessTime(now, agent.followup_hours) !== now) dueAt = nextBusinessTime(now, agent.followup_hours);
+    return { kind: 'step', plan, index: sent, dueAt };
   }
   const wait = agent.followup_final_wait_minutes;
   if (wait == null) return null;

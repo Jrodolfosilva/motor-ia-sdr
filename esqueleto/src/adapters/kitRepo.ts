@@ -99,7 +99,7 @@ export const KIT_SECTIONS: { id: string; label: string; paths: string[] }[] = [
   { id: 'documentos', label: '4. Documentos', paths: ['agent.required_documents', 'agent.documents_enabled'] },
   { id: 'classificacao', label: '5. Classificação', paths: ['agent.classification_labels'] },
   { id: 'mensagens', label: '6. Encerramento', paths: ['agent.handoff_message', 'agent.handoff_message_early', 'agent.disqualify_message'] },
-  { id: 'followup', label: 'Follow-up', paths: ['agent.followup_steps', 'agent.followup_confirmation', 'agent.followup_final_wait_minutes'] },
+  { id: 'followup', label: 'Follow-up', paths: ['agent.followup_steps', 'agent.followup_confirmation', 'agent.followup_final_wait_minutes', 'agent.followup_hours'] },
   { id: 'crm', label: 'CRM / Kanban', paths: ['agent.crm'] },
   { id: 'integracao', label: 'Fale Fácil + Bitrix (templates e mapeamentos; chaves não são copiadas)', paths: ['agent.integration', 'agent.templates', 'agent.opening_template_id'] },
   { id: 'teste', label: 'Teste (lead frio e formulário de exemplo)', paths: ['agent.test_lead'] },

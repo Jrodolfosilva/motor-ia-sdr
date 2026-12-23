@@ -107,6 +107,15 @@ export interface ClassificationLabel {
  * Passo de follow-up: `delay_minutes` conta a partir da última mensagem da conversa
  * (a resposta da IA ou o follow-up anterior). `{nome}` = primeiro nome da lead.
  */
+/** Horário em que o follow-up pode sair (Brasília). Fora dele, espera a próxima abertura. */
+export interface FollowupHours {
+  /** Dias da semana: 0 = domingo … 6 = sábado. */
+  days: number[];
+  /** "HH:MM" */
+  start: string;
+  end: string;
+}
+
 export interface FollowUpStep {
   step: number;
   delay_minutes: number;
@@ -377,6 +386,8 @@ export interface Agent {
   /** Confirmação dos dados do formulário em mensagem pronta (lista), logo depois da recepção. */
   form_confirmation?: FormConfirmation | null;
   followup_final_wait_minutes?: number | null;
+  /** Vazio = follow-up sai a qualquer hora. */
+  followup_hours?: FollowupHours | null;
   followup_lost_reason_id?: number | null;
   log_executions: boolean;
   /** Ritmo dos balões: "digitando…" + pausa antes de cada um. Ausente = padrão (2 a 6s). */

@@ -361,11 +361,34 @@
     "followup_steps": [
       {
         "step": 1,
-        "delay_minutes": 60,
-        "message": "Oi! Conseguiu ver as perguntas? 😊 Com essas informações a equipe já segue com o seu orçamento.",
-        "is_active": false
+        "delay_minutes": 30,
+        "message": "Oi! Conseguiu ver minha mensagem? 😊",
+        "is_active": true
+      },
+      {
+        "step": 2,
+        "delay_minutes": 90,
+        "message": "Se ainda quiser o orçamento, é só me responder por aqui que a gente dá sequência 😉",
+        "is_active": true
+      },
+      {
+        "step": 3,
+        "delay_minutes": 240,
+        "message": "Vou deixar seu atendimento em aberto por aqui, tá? Quando puder, é só me chamar que a gente continua 🙌",
+        "is_active": true
       }
     ],
+    "followup_hours": {
+      "days": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "start": "08:00",
+      "end": "18:00"
+    },
     "followup_final_wait_minutes": 1440,
     "followup_confirmation": null,
     "form_confirmation": {
