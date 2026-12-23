@@ -632,7 +632,8 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
             <>
               <h2>Encerramento</h2>
               <p className="muted">Mensagens fixas de saída. A saudação e o "vou te fazer perguntas" agora ficam em <strong>1. Recepção</strong>.</p>
-              <Area label="Mensagem de handoff" value={a.handoff_message} onChange={(v) => setAgent({ handoff_message: v })} hint="Use {atendente} para o nome do humano." />
+              <Area label="Mensagem de handoff" value={a.handoff_message} onChange={(v) => setAgent({ handoff_message: v })} hint="Roteiro concluído. Use {atendente} para o nome do humano." />
+              <Area label="Mensagem de handoff sem concluir o roteiro" value={a.handoff_message_early} onChange={(v) => setAgent({ handoff_message_early: v || null })} hint="Pediu atendente, reclamação, currículo etc. Vazio = a mensagem de cima." />
               <Area label="Mensagem de desqualificação (padrão)" value={a.disqualify_message} onChange={(v) => setAgent({ disqualify_message: v || null })} hint="Cada rótulo de classificação pode sobrescrever." />
               <label className="f">
                 <span>Quando a IA der erro (API fora, resposta vazia)</span>
@@ -672,6 +673,13 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
                         <Text label="Chave" value={f.key} onChange={(v) => upd({ key: v.replace(/\s+/g, '_') })} hint="Nome interno, usado nas regras." />
                         <Area label="Descrição para o extractor" rows={2} value={f.label} onChange={(v) => upd({ label: v })} />
                         <Area label="Pergunta (lead frio)" rows={2} value={f.question} onChange={(v) => upd({ question: v })} />
+                        <Text
+                          label="Pergunta como pedaço de frase"
+                          value={f.short_question}
+                          placeholder="em qual cidade vai ser"
+                          onChange={(v) => upd({ short_question: v || null })}
+                          hint="Para o {perguntas} da Explicação sair como frase corrida (precisa estar em todas as perguntas). Vazio = lista numerada."
+                        />
                         <Area
                           label="Confirmação (lead de formulário)"
                           rows={2}

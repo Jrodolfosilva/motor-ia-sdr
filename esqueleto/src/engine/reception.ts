@@ -34,7 +34,7 @@ const appendPresence = (agent: Agent) => agent.reception ? agent.reception.appen
 
 /** Como a mensagem aparece para a IA (histórico/prompt). */
 export function receptionLine(m: ReceptionMessage): string {
-  if (m.kind === 'text') return (m.text ?? '').replaceAll(QUESTIONS_MARK, '(lista numerada das perguntas do roteiro que faltavam)');
+  if (m.kind === 'text') return (m.text ?? '').replaceAll(QUESTIONS_MARK, '(as perguntas do roteiro que faltavam)');
   const what = m.kind === 'audio' ? 'Áudio' : 'Vídeo';
   return `[${what} gravado pela atendente${m.transcript?.trim() ? `: "${m.transcript.trim()}"` : ''}]`;
 }
@@ -102,13 +102,27 @@ export function explanationMessages(agent: Agent, known: Record<string, unknown>
   return (variant ? variant.messages : ex.messages).filter((m) => m && hasContent(m));
 }
 
-/** Marcador no texto da explicação: vira a lista numerada das perguntas do roteiro que ainda faltam. */
+/** Marcador no texto da explicação: vira as perguntas do roteiro que ainda faltam (lista numerada ou frase corrida). */
 export const QUESTIONS_MARK = '{perguntas}';
 
-/** Troca {perguntas} pela lista do que falta (o que a lead já contou não é perguntado de novo). */
-export function fillQuestions(messages: ReceptionMessage[], questions: { question: string }[]): ReceptionMessage[] {
+type ListedQuestion = { question: string; short_question?: string | null };
+
+/** "em qual cidade vai ser, quantos m² mais ou menos e se é quadra ou playground?" Uma só = a pergunta inteira. */
+function questionsAsSentence(questions: ListedQuestion[]): string {
+  if (questions.length === 1) {
+    const q = questions[0].question.trim();
+    return q.charAt(0).toLocaleLowerCase('pt-BR') + q.slice(1);
+  }
+  const parts = questions.map((q) => q.short_question!.trim());
+  return `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}?`;
+}
+
+/** Troca {perguntas} pelo que falta (o que a lead já contou não é perguntado de novo). */
+export function fillQuestions(messages: ReceptionMessage[], questions: ListedQuestion[]): ReceptionMessage[] {
   const num = (n: number) => (n < 10 ? `${n}\uFE0F\u20E3` : `${n}.`);
-  const list = questions.map((q, i) => `${num(i + 1)} ${q.question.trim()}`).join('\n\n');
+  const list = questions.length && questions.every((q) => q.short_question?.trim())
+    ? questionsAsSentence(questions)
+    : questions.map((q, i) => `${num(i + 1)} ${q.question.trim()}`).join('\n\n');
   return messages.map((m) => (m.text?.includes(QUESTIONS_MARK) ? { ...m, text: m.text.replaceAll(QUESTIONS_MARK, () => list).trim() } : m));
 }
 

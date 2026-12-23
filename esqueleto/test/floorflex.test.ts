@@ -4,7 +4,8 @@ import type { Agent } from '../src/engine/types';
 import { readKitJson } from '../src/adapters/kitRepo';
 import { appendUser, buildSimulatorContext, createSession } from '../src/adapters/simulator';
 import { productsBlock } from '../src/engine/products';
-import { runTurn } from '../src/engine/runTurn';
+import { fillQuestions } from '../src/engine/reception';
+import { handOff, runTurn } from '../src/engine/runTurn';
 import { sendgreenKnownFields } from '../src/integrations/sendgreenLive';
 import { integrationOf } from '../src/integrations/types';
 
@@ -44,9 +45,8 @@ describe('kits FloorFlex (um por conexão do WhatsApp)', () => {
   it('vinílico: "oi" já recebe as 4 perguntas; respondidas, passa para a equipe', async () => {
     const { s, out } = await talk('vinilico', ['oi', 'Tubarão, 40m², livre, térreo'], [{}, { cidade: 'Tubarão', metragem: '40 m²', moveis: 'livre', terreo: 'sim' }]);
     expect(out).toHaveLength(3); // recepção, lista, passagem
-    expect(out[1]).toContain('1️⃣ *Cidade de instalação:*');
-    expect(out[1]).toContain('3️⃣ *Móveis no ambiente:*');
-    expect(out[1]).toContain('4️⃣ É pavimento térreo?');
+    expect(out[1]).toBe('Pra já ir adiantando o seu orçamento, me conta: em qual cidade vai ser, quantos m² mais ou menos, se o espaço já tem móveis ou está livre e se é no térreo?');
+    expect(out[2]).toContain('Perfeito!');
     expect(out[1]).not.toContain('quadra ou playground');
     expect(s.state).toMatchObject({ status: 'handed_off', classification: 'orcamento' });
     expect(JSON.stringify(s.messages)).toContain('- Cidade: Tubarão');
@@ -54,18 +54,17 @@ describe('kits FloorFlex (um por conexão do WhatsApp)', () => {
 
   it('modular: 3 perguntas, menos o que a pessoa já contou', async () => {
     const all = await talk('modular', ['oi'], [{}]);
-    expect(all.out[1]).toContain('3️⃣ O espaço é quadra ou playground?');
+    expect(all.out[1]).toContain('mais ou menos e se é pra quadra ou playground?');
     expect(all.out[1]).not.toContain('térreo');
     const { s, out } = await talk('modular', ['orçamento pra minha quadra em Criciúma'], [{ cidade: 'Criciúma', tipo_espaco: 'quadra' }]);
-    expect(out[1]).toContain('1️⃣ *Metragem do espaço:*');
-    expect(out[1]).not.toContain('Cidade de instalação');
+    expect(out[1]).toBe('Pra já ir adiantando o seu orçamento, me conta: quantos m² tem o espaço, mais ou menos?');
     expect(s.state.status).toBe('active');
   });
 
   it('extrator que "salva" não informado não tira a pergunta da lista', async () => {
     const { s, out } = await talk('vinilico', ['bom dia'], [{ cidade: 'não informado', metragem: 'Não informada.', moveis: '' }]);
-    expect(out[1]).toContain('1️⃣ *Cidade de instalação:*');
-    expect(out[1]).toContain('4️⃣ É pavimento térreo?');
+    expect(out[1]).toContain('em qual cidade vai ser');
+    expect(out[1]).toContain('se é no térreo?');
     expect(s.customFields).toEqual({});
   });
 
@@ -77,10 +76,18 @@ describe('kits FloorFlex (um por conexão do WhatsApp)', () => {
     }, cfg);
     expect(known).toEqual({ nome: 'Ana', cidade: 'Tubarão', metragem: 'Até 50 m²' });
     const { s, out } = await talk('vinilico', ['Olá, FloorFlex! Gostaria de um orçamento.'], [{}], known);
-    expect(out[1]).toContain('1️⃣ *Móveis no ambiente:*');
-    expect(out[1]).toContain('2️⃣ É pavimento térreo?');
-    expect(out[1]).not.toMatch(/Cidade de instalação|Metragem do espaço/);
+    expect(out[1]).toBe('Pra já ir adiantando o seu orçamento, me conta: se o espaço já tem móveis ou está livre e se é no térreo?');
     expect(s.state.status).toBe('active');
+  });
+
+  it('sem short_question em todas, {perguntas} continua lista numerada; pediu atendente recebe a outra despedida', async () => {
+    const msg = [{ kind: 'text', enabled: true, text: 'Me diz:\n{perguntas}' }] as any;
+    expect(fillQuestions(msg, [{ question: 'A?', short_question: 'a' }, { question: 'B?' }])[0].text).toBe('Me diz:\n1️⃣ A?\n\n2️⃣ B?');
+    const s = createSession('floorflex', '5548999990000', {});
+    const ctx = buildSimulatorContext(s, agent('modular'), llm([]), noVision);
+    await handOff(ctx, 'handoff_keyword');
+    const last = s.messages.filter((m) => m.role === 'assistant' && m.type === 'text').at(-1);
+    expect(last?.body).toContain('Já avisei a nossa equipe');
   });
 
   it('catálogo sem preço, sem link e sem aviso de suplemento', () => {

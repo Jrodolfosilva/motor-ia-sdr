@@ -210,7 +210,7 @@
           {
             "kind": "text",
             "enabled": true,
-            "text": "Olá! Tudo bem? 😊 Aqui é da *FloorFlex*, soluções esportivas e decorativas."
+            "text": "Oi, tudo bem? 😊 Aqui é da FloorFlex!"
           }
         ]
       },
@@ -220,7 +220,7 @@
           {
             "kind": "text",
             "enabled": true,
-            "text": "Olá! Tudo bem? 😊 Aqui é da *FloorFlex*, soluções esportivas e decorativas."
+            "text": "Oi, tudo bem? 😊 Aqui é da FloorFlex!"
           }
         ]
       }
@@ -233,7 +233,7 @@
         {
           "kind": "text",
           "enabled": true,
-          "text": "Para seguir com o seu atendimento, me confirma, por favor:\n\n{perguntas}"
+          "text": "Pra já ir adiantando o seu orçamento, me conta: {perguntas}"
         }
       ],
       "variants": [],
@@ -241,7 +241,8 @@
     },
     "fallback_message": "Só um instante, tive uma instabilidade aqui - já te respondo 🙏",
     "fallback_action": "handoff",
-    "handoff_message": "Obrigado pelas informações! 🙌 Já passei tudo para a nossa equipe, que segue com o seu atendimento por aqui.",
+    "handoff_message": "Perfeito! 🙌 Já passei tudo para o nosso time comercial, e eles seguem com você por aqui.",
+    "handoff_message_early": "Certo! Já avisei a nossa equipe, e eles seguem com você por aqui 😊",
     "disqualify_message": null,
     "handoff_keywords": [
       "falar com atendente",
@@ -264,7 +265,8 @@
       {
         "key": "cidade",
         "label": "Cidade de instalação (com o estado, se a pessoa disser)",
-        "question": "*Cidade de instalação:* Em qual cidade será realizado o projeto?",
+        "question": "Em qual cidade vai ser a instalação?",
+        "short_question": "em qual cidade vai ser",
         "followup": null,
         "why": "A equipe confere o atendimento e a logística na região.",
         "note_label": "Cidade"
@@ -272,7 +274,8 @@
       {
         "key": "metragem",
         "label": "Metragem aproximada do espaço em m². Se a pessoa der as medidas (ex: \"5 x 8\"), salve as medidas e a área (ex: \"5 x 8 m, 40 m²\"). Aceite aproximação.",
-        "question": "*Metragem do espaço:* Qual é a área aproximada em m² que deseja instalar o piso?",
+        "question": "Quantos m² tem o espaço, mais ou menos?",
+        "short_question": "quantos m² mais ou menos",
         "followup": null,
         "why": "É a base do orçamento.",
         "help": "Pode ser aproximado: comprimento x largura já serve.",
@@ -282,7 +285,8 @@
       {
         "key": "moveis",
         "label": "Móveis no ambiente. Salve \"com móveis\" ou \"livre\".",
-        "question": "*Móveis no ambiente:* O espaço já possui móveis instalados ou está livre para a instalação?",
+        "question": "O espaço já tem móveis ou está livre?",
+        "short_question": "se o espaço já tem móveis ou está livre",
         "followup": null,
         "insist": 1,
         "note_label": "Móveis no ambiente"
@@ -290,7 +294,8 @@
       {
         "key": "terreo",
         "label": "É pavimento térreo? Salve \"sim\" ou \"não\" (com o andar, se a pessoa disser).",
-        "question": "É pavimento térreo?",
+        "question": "É no térreo?",
+        "short_question": "se é no térreo",
         "followup": null,
         "insist": 1,
         "note_label": "Pavimento térreo"

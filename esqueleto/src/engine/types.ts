@@ -14,6 +14,11 @@ export interface RequiredField {
   confirm_label?: string | null;
   /** Rótulo curto no resumo para a equipe. Vazio = o label (que pode trazer instruções para a IA). */
   note_label?: string | null;
+  /**
+   * A pergunta como pedaço de frase (ex: "em qual cidade vai ser"). Com ela em todas as que faltam, {perguntas}
+   * vira uma frase corrida em vez de lista numerada.
+   */
+  short_question?: string | null;
   /** Por que precisamos desse dado. A IA usa para reforçar quando o lead não sabe, recusa ou responde vago. */
   why?: string | null;
   /** Como o lead consegue descobrir/responder (onde olhar, o que serve como aproximação). */
@@ -246,7 +251,7 @@ export interface ExplanationModule {
   enabled: boolean;
   /** Sai logo depois da recepção, sem esperar nenhuma resposta (ex: lista {perguntas} na abertura). Ignora trigger_fields. */
   at_start?: boolean;
-  /** Mensagens em ordem (texto, áudio ou vídeo). `{perguntas}` no texto = lista numerada das perguntas que ainda faltam. */
+  /** Mensagens em ordem (texto, áudio ou vídeo). `{perguntas}` no texto = perguntas que ainda faltam (lista numerada, ou frase corrida com short_question). */
   messages: ReceptionMessage[];
   /** Depois de enviar: IA já pede o 1º documento, ou espera o lead responder. */
   after: 'wait' | 'continue';
@@ -356,6 +361,8 @@ export interface Agent {
   required_documents: RequiredDocument[];
   classification_labels: ClassificationLabel[];
   handoff_message?: string | null;
+  /** Passagem para a equipe sem concluir o roteiro (pediu atendente, limite de turnos...). Vazio = handoff_message. */
+  handoff_message_early?: string | null;
   disqualify_message?: string | null;
   fallback_message?: string | null;
   /** Erro da IA: 'message' (padrão) manda o fallback_message; 'handoff' passa para a equipe sem avisar a lead (marco CRM "falha_ia"). */

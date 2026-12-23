@@ -592,10 +592,11 @@ export async function handOff(
   const label = classification ? agent.classification_labels.find((l) => l.key === classification) : undefined;
   if (label?.chat_label_id) await pipeline.attachLabel(label.chat_label_id);
 
-  if (agent.handoff_message && !opts.silent) {
+  const goodbye = (reason === 'classified' ? null : agent.handoff_message_early) || agent.handoff_message;
+  if (goodbye && !opts.silent) {
     const contact = await store.contact();
     const first = contact.assignedToName?.trim().split(' ')[0];
-    await sendBubbles(ctx, [fillAttendant(agent.handoff_message, first)], null);
+    await sendBubbles(ctx, [fillAttendant(goodbye, first)], null);
     await sendLibraryMedia(ctx, agent.kit.media_library.filter((m) => m.send_on_handoff).map((m) => m.id));
   }
 

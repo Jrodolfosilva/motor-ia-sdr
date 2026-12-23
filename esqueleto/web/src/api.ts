@@ -176,6 +176,8 @@ export interface RequiredField {
   /** Rótulo curto na mensagem pronta de confirmação do formulário (vazio = a pergunta). */
   confirm_label?: string | null;
   note_label?: string | null;
+  /** Pergunta como pedaço de frase: {perguntas} vira frase corrida em vez de lista numerada. */
+  short_question?: string | null;
   /** Por que precisamos (a IA reforça quando a resposta não vem certa). */
   why?: string | null;
   /** Como a lead consegue descobrir/responder. */
@@ -394,6 +396,7 @@ export interface KitFile {
     fallback_message?: string | null;
     fallback_action?: 'message' | 'handoff';
     handoff_message?: string | null;
+    handoff_message_early?: string | null;
     disqualify_message?: string | null;
     handoff_keywords: string[];
     max_turns: number;
