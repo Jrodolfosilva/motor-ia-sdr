@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, Bot, Calculator, Layers, LogOut, MessageCircle, Menu, Moon, Sun, Users as UsersIcon, X } from 'lucide-react';
-import { useTheme } from './theme';
+import { BarChart3, Bot, Calculator, ChevronsUpDown, Layers, LogOut, MessageCircle, Menu, Users as UsersIcon, X } from 'lucide-react';
 import Simulator from './Simulator';
 import Login from './Login';
 import { api, setKitKey, type AgentSummary, type AuthUser } from './api';
@@ -10,19 +9,24 @@ import CostEstimator from './CostEstimator';
 import Reports from './Reports';
 import Users from './Users';
 import { UserContext } from './user';
+import { AgentAvatar } from './agentLook';
 
 type Tab = 'agents' | 'sim' | 'agent' | 'costs' | 'report' | 'users';
 
 const HASH: Record<Tab, string> = { agents: 'agentes', sim: 'simulador', agent: 'agente', costs: 'custos', report: 'relatorio', users: 'usuarios' };
 const fromHash = (): Tab => (Object.entries(HASH).find(([, h]) => `#${h}` === location.hash)?.[0] as Tab | undefined) ?? 'agents';
 
-const NAV: { id: Tab; label: string; icon: typeof Bot }[] = [
-  { id: 'agents', label: 'Agentes', icon: Layers },
-  { id: 'sim', label: 'Simulador', icon: MessageCircle },
-  { id: 'agent', label: 'Configuração', icon: Bot },
-  { id: 'costs', label: 'Custos', icon: Calculator },
-  { id: 'report', label: 'Relatório', icon: BarChart3 },
-  { id: 'users', label: 'Usuários', icon: UsersIcon },
+const NAV: { group: string; items: { id: Tab; label: string; icon: typeof Bot }[] }[] = [
+  { group: 'Atendimento', items: [
+    { id: 'agents', label: 'Agentes', icon: Layers },
+    { id: 'sim', label: 'Simulador', icon: MessageCircle },
+    { id: 'agent', label: 'Configuração', icon: Bot },
+  ] },
+  { group: 'Gestão', items: [
+    { id: 'costs', label: 'Custos', icon: Calculator },
+    { id: 'report', label: 'Relatório', icon: BarChart3 },
+    { id: 'users', label: 'Usuários', icon: UsersIcon },
+  ] },
 ];
 /** Abas só do admin: custos/relatório de gastos e usuários. */
 const ADMIN_TABS: Tab[] = ['costs', 'report', 'users'];
@@ -67,7 +71,6 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
   const [tabRaw, setTab] = useState<Tab>(fromHash);
   const tab: Tab = allowed(tabRaw) ? tabRaw : 'agents';
   const [menuOpen, setMenuOpen] = useState(false);
-  const [theme, toggleTheme] = useTheme();
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [agentKey, setAgentKeyState] = useState('');
 
@@ -102,50 +105,60 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
 
   return (
     <div className={`shell${menuOpen ? ' menu-open' : ''}`}>
-      <header className="topbar">
-        <div className="topbar-inner">
-        <a className="logo" href={`#${HASH.agents}`} title="Agentes · v1.01" aria-label="Agentes">
-          <Bot className="logo-bot" strokeWidth={1.6} />
+      <aside className="sidebar">
+        <a className="logo" href={`#${HASH.agents}`} title="Agentes · v1.01">
+          <span className="logo-mark"><Bot size={19} strokeWidth={2} /></span>
+          Hub IA
         </a>
-        <button className="icon-btn menu-btn" onClick={() => setMenuOpen((v) => !v)} aria-label="Menu">
-          {menuOpen ? <X size={20} /> : <Menu size={20} />}
-        </button>
-        <nav className="topnav">
-          {NAV.filter(({ id }) => allowed(id)).map(({ id, label, icon: Icon }) => (
-            <a key={id} href={`#${HASH[id]}`} className={tab === id ? 'active' : ''}>
-              <Icon size={17} strokeWidth={1.9} />
-              {label}
-            </a>
+        <nav className="sidenav" aria-label="Menu principal">
+          {NAV.map(({ group, items }) => ({ group, items: items.filter(({ id }) => allowed(id)) })).filter(({ items }) => items.length > 0).map(({ group, items }) => (
+            <div key={group} className="sidenav-group">
+              <span className="sidenav-title">{group}</span>
+              {items.map(({ id, label, icon: Icon }) => (
+                <a key={id} href={`#${HASH[id]}`} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => setMenuOpen(false)}>
+                  <Icon size={18} strokeWidth={1.8} />
+                  {label}
+                </a>
+              ))}
+            </div>
           ))}
         </nav>
-        <div className="topbar-right">
-          <button className="icon-btn" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Tema claro' : 'Tema escuro'} title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}>
-            {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
-          <div className="user-chip">
-            <span className="user-avatar">{initials(user.name)}</span>
-            <span className="user-meta">
-              <strong>{user.name}</strong>
-              <small>{user.email}</small>
-            </span>
-            <button className="icon-btn" onClick={onLogout} aria-label="Sair" title="Sair"><LogOut size={16} /></button>
-          </div>
-        </div>
-        </div>
-      </header>
+      </aside>
+      {menuOpen && <div className="backdrop" onClick={() => setMenuOpen(false)} />}
 
       <div className="content">
-        <main className="main">
-          <section className="card hero">
-            <h1>{TITLES[tab].title}</h1>
-            <p>{TITLES[tab].sub}</p>
-          </section>
-          {tab !== 'agents' && tab !== 'users' && current && (
-            <div className="current-agent">
-              <span>Agente: <strong>{current.name}</strong>{current.template ? ' (template)' : ''}</span>
-              <a href={`#${HASH.agents}`}>trocar</a>
+        <header className="topbar">
+          <button className="icon-btn menu-btn" onClick={() => setMenuOpen((v) => !v)} aria-label="Menu" aria-expanded={menuOpen}>
+            {menuOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
+          <div className="topbar-right">
+            <div className="user-chip">
+              <span className="user-avatar">{initials(user.name)}</span>
+              <span className="user-meta">
+                <strong>{user.name}</strong>
+                <small>{user.email}</small>
+              </span>
+              <button className="icon-btn" onClick={onLogout} aria-label="Sair" title="Sair"><LogOut size={16} /></button>
             </div>
-          )}
+          </div>
+        </header>
+        <main className="main">
+          <div className="page-head">
+            <div>
+              <h1>{TITLES[tab].title}</h1>
+              <p>{TITLES[tab].sub}</p>
+            </div>
+            {tab !== 'agents' && tab !== 'users' && current && (
+              <a className="current-agent" href={`#${HASH.agents}`} title="Trocar de agente">
+                <AgentAvatar agentKey={current.key} name={current.name} category={current.category} size={34} />
+                <span>
+                  <small>Agente aberto{current.template ? ' (template)' : ''}</small>
+                  <strong>{current.name}</strong>
+                </span>
+                <ChevronsUpDown size={16} />
+              </a>
+            )}
+          </div>
           {tab === 'agents' && <Agents current={agentKey} onOpen={open} />}
           {tab === 'users' && admin && <Users />}
           {agentKey && (

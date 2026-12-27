@@ -7,6 +7,7 @@ import { api, type PendingStatus, type RequiredDocument, type CrmConfig, type Re
 import Phone, { COLD_LEAD_DRAFT } from './Phone';
 import type { TestLead } from './api';
 import { useIsAdmin } from './user';
+import { agentVars } from './agentLook';
 
 const STATUS_LABEL: Record<string, { text: string; tone: string }> = {
   active: { text: 'Em atendimento', tone: 'success' },
@@ -200,11 +201,12 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
 
   return (
     <div className="sim">
-      <div className="card sim-stage">
+      <div className="card sim-stage" style={agentVars(agentKey)}>
         <Phone
           key={session?.id}
           draft={untouched && !hasForm ? testLead?.cold_message || COLD_LEAD_DRAFT : ''}
           startButton={untouched && hasForm ? { label: kicking ? 'Iniciando…' : 'Iniciar', disabled: kicking, onClick: kick } : null}
+          agentKey={agentKey}
           contactName={agentName}
           messages={session?.messages ?? []}
           typing={session?.typing || false}

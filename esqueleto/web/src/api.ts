@@ -444,6 +444,8 @@ export interface AgentSummary {
   kitName: string;
   category: string | null;
   template: boolean;
+  /** Primeira mensagem de texto que o agente manda (prévia no card). */
+  greeting: string | null;
   publicLink: PublicLink;
   updatedAt: string;
 }

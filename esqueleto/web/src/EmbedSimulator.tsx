@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Play, Plus, RotateCcw, Users, X, Zap } from 'lucide-react';
 import { api, setKitKey, type RequiredDocument, type Session, type TestLead } from './api';
+import { AgentAvatar } from './agentLook';
 import Phone, { COLD_LEAD_DRAFT } from './Phone';
 
 type LeadKind = 'form' | 'frio';
@@ -50,6 +51,7 @@ export default function EmbedSimulator({ options }: { options: EmbedOptions }) {
   const [dirty, setDirty] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [agentName, setAgentName] = useState('Atendimento');
+  const [agentKey, setAgentKey] = useState('');
   const [docs, setDocs] = useState<RequiredDocument[]>([]);
   const [testLead, setTestLead] = useState<TestLead | null>(null);
   // tipos de lead que o agente oferece no teste (um só = sem escolha na tela)
@@ -105,6 +107,7 @@ export default function EmbedSimulator({ options }: { options: EmbedOptions }) {
     api.getPublicAgent(options.token)
       .then((a) => {
         setKitKey(a.key);
+        setAgentKey(a.key);
         setAgentName(a.name);
         setDocs(a.documents);
         setTestLead(a.test_lead);
@@ -165,6 +168,7 @@ export default function EmbedSimulator({ options }: { options: EmbedOptions }) {
             key={session?.id}
             draft={untouched && !hasForm ? testLead?.cold_message || COLD_LEAD_DRAFT : ''}
             startButton={untouched && hasForm ? { label: kicking ? 'Iniciando…' : 'Iniciar', disabled: kicking, onClick: kick } : null}
+            agentKey={agentKey}
             contactName={agentName}
             messages={session?.messages ?? []}
             typing={session?.typing || false}
@@ -197,6 +201,13 @@ export default function EmbedSimulator({ options }: { options: EmbedOptions }) {
         </div>
 
         <aside className="embed-panel">
+          <div className="embed-agent">
+            <AgentAvatar agentKey={agentKey} name={agentName} size={44} />
+            <div>
+              <strong>{agentName}</strong>
+              <small>Atendimento com IA</small>
+            </div>
+          </div>
           <div className="embed-panel-head">
             <strong>Configurar o teste</strong>
             {!single && <small>Escolha como o cliente chega. Mudou algo? Inicie uma nova conversa para valer.</small>}

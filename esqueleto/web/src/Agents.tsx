@@ -1,10 +1,12 @@
 // Lista de agentes: cada um é uma configuração do mesmo motor (um segmento, um cliente, um template).
 // Criar: em branco ou a partir de outro agente, escolhendo quais partes do fluxo copiar.
 import { useEffect, useMemo, useState } from 'react';
-import { Bot, MessageCircle, Pencil, Plus, Star, Trash2 } from 'lucide-react';
+import { MessageCircle, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { api, type AgentSummary, type KitSection } from './api';
 import PublicLinkCard from './PublicLinkCard';
 import { useIsAdmin } from './user';
+import { AgentAvatar, agentVars, categoryLabel } from './agentLook';
+import { waFormat } from './Phone';
 
 export default function Agents({ current, onOpen }: {
   current: string;
@@ -55,15 +57,22 @@ export default function Agents({ current, onOpen }: {
 
       <div className="agent-grid">
         {sorted.map((a) => (
-          <section key={a.key} className={`card agent-card${a.key === current ? ' current' : ''}`}>
-            <div className="agent-head">
-              <span className="stat-icon"><Bot size={18} strokeWidth={1.8} /></span>
-              <div className="agent-name">
-                <strong>{a.name}</strong>
-                <small><code>{a.key}</code>{a.category ? ` · ${a.category}` : ''}</small>
+          <section key={a.key} className={`card bot-card${a.key === current ? ' current' : ''}`} style={agentVars(a.key)}>
+            <div className="bot-cover">
+              <div className="bot-tags">
+                {a.template && <span className="badge warning"><Star size={12} /> template</span>}
+                {a.key === current && <span className="badge success">aberto</span>}
               </div>
-              {a.template && <span className="badge warning"><Star size={12} /> template</span>}
-              {a.key === current && <span className="badge success">aberto</span>}
+              <div className="bot-preview">
+                <AgentAvatar agentKey={a.key} name={a.name} category={a.category} size={44} />
+                {a.greeting
+                  ? <p className="bot-bubble" title={a.greeting}>{waFormat(a.greeting)}</p>
+                  : <p className="bot-bubble empty">Sem mensagem de recepção</p>}
+              </div>
+            </div>
+            <div className="agent-name">
+              <strong>{a.name}</strong>
+              <small>{a.category ? `${categoryLabel(a.category)} · ` : ''}<code>{a.key}</code></small>
             </div>
             <PublicLinkCard
               compact
@@ -71,11 +80,11 @@ export default function Agents({ current, onOpen }: {
               link={a.publicLink}
               onChange={(l) => setAgents((list) => list && list.map((x) => (x.key === a.key ? { ...x, publicLink: l } : x)))}
             />
-            <div className="row">
+            <div className="row bot-actions">
               <button className="btn small primary" onClick={() => onOpen(a.key, 'agent')}><Pencil size={14} /> Editar</button>
               <button className="btn small" onClick={() => onOpen(a.key, 'sim')}><MessageCircle size={14} /> Simular</button>
               <div className="spacer" />
-              {admin && <button className="btn small danger-btn" onClick={() => remove(a)} disabled={agents.length <= 1} title="Excluir"><Trash2 size={14} /></button>}
+              {admin && <button className="btn small danger-btn" onClick={() => remove(a)} disabled={agents.length <= 1} title="Excluir" aria-label={`Excluir ${a.name}`}><Trash2 size={14} /></button>}
             </div>
           </section>
         ))}

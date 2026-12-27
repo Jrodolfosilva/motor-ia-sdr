@@ -1,9 +1,10 @@
 import { FormEvent, KeyboardEvent, ReactNode, useEffect, useRef, useState } from 'react';
-import { FileText, Image as ImageIcon, Mic, Paperclip, Send, Trash2, X } from 'lucide-react';
+import { BatteryFull, ChevronLeft, FileText, Image as ImageIcon, Mic, MoreVertical, Paperclip, Phone as PhoneIcon, Send, Signal, Smile, Trash2, Video, Wifi, X } from 'lucide-react';
+import { AgentAvatar } from './agentLook';
 import { mediaUrl, type MediaAnalysis, type RequiredDocument, type SimMessage } from './api';
 
 /** Formatação do WhatsApp: *negrito*, _itálico_, ~riscado~. */
-function waFormat(text: string): ReactNode[] {
+export function waFormat(text: string): ReactNode[] {
   const out: ReactNode[] = [];
   const re = /([*_~])(?=\S)([^*_~\n]*?\S)\1/g;
   let last = 0;
@@ -47,6 +48,8 @@ export function VideoNote({ src }: { src: string }) {
 }
 
 interface Props {
+  /** Define a cor e o ícone do agente no celular. */
+  agentKey: string;
   contactName: string;
   messages: SimMessage[];
   /** false | 'typing' ("digitando…") | 'recording' ("gravando áudio…"). */
@@ -193,7 +196,7 @@ function AnalysisLine({ m }: { m: SimMessage }) {
 /** Mensagem padrão do lead frio quando o agente não define `test_lead.cold_message`. */
 export const COLD_LEAD_DRAFT = 'Olá, gostaria de mais informações';
 
-export default function Phone({ contactName, messages, typing, closed, documents, onSend, onSendFile, onSendAudio, draft, startButton }: Props) {
+export default function Phone({ agentKey, contactName, messages, typing, closed, documents, onSend, onSendFile, onSendAudio, draft, startButton }: Props) {
   const [text, setText] = useState(draft ?? '');
   useEffect(() => { setText(draft ?? ''); }, [draft]);
   const [picked, setPicked] = useState<File | null>(null);
@@ -237,7 +240,6 @@ export default function Phone({ contactName, messages, typing, closed, documents
   for (const m of messages) if (m.type === 'reaction' && m.replyTo) reactions.set(m.replyTo, m.body);
 
   const docLabel = (key: string) => documents.find((d) => d.key === key)?.label;
-  const initials = contactName.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 
   return (
     <div className="phone">
@@ -245,21 +247,28 @@ export default function Phone({ contactName, messages, typing, closed, documents
       <div className="phone-screen">
         <div className="statusbar">
           <Clock />
-          <span className="statusbar-icons">▂▄▆ 5G ▮</span>
+          <span className="statusbar-icons"><Signal size={13} /><Wifi size={13} /><BatteryFull size={17} /></span>
         </div>
 
         <header className="wa-head">
-          <span className="wa-back">‹</span>
-          <div className="wa-avatar">{initials}</div>
+          <ChevronLeft className="wa-back" size={22} />
+          <AgentAvatar agentKey={agentKey} name={contactName} size={36} />
           <div className="wa-contact">
             <strong>{contactName}</strong>
             <small>{typing === 'recording' ? 'gravando áudio…' : typing ? 'digitando…' : 'online'}</small>
           </div>
-          <span className="wa-icons">📹 📞 ⋮</span>
+          <span className="wa-icons"><Video size={18} /><PhoneIcon size={16} /><MoreVertical size={17} /></span>
         </header>
 
         <div className="wa-body">
           <div className="wa-crypto">🧪 Simulador. Nada aqui é enviado ao WhatsApp.</div>
+          {messages.length === 0 && !typing && (
+            <div className="wa-intro">
+              <AgentAvatar agentKey={agentKey} name={contactName} size={64} />
+              <strong>{contactName}</strong>
+              <span>{startButton ? 'Toque em iniciar para receber a primeira mensagem.' : 'Mande uma mensagem como se você fosse o cliente.'}</span>
+            </div>
+          )}
           {messages.map((m) => {
             if (m.type === 'reaction') return null;
             if (m.role === 'event' || m.type === 'internal_note') {
@@ -351,7 +360,7 @@ export default function Phone({ contactName, messages, typing, closed, documents
         ) : (
           <form className="wa-input" onSubmit={submit}>
             <div className="wa-field">
-              <span className="wa-emoji">🙂</span>
+              <Smile className="wa-emoji" size={20} />
               <textarea
                 ref={inputRef}
                 rows={1}

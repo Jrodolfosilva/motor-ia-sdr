@@ -66,8 +66,19 @@ export interface KitSummary {
   kitName: string;
   category: string | null;
   template: boolean;
+  /** Primeira mensagem de texto da recepção (prévia no card do painel). */
+  greeting: string | null;
   publicLink: PublicLink;
   updatedAt: Date;
+}
+
+function firstGreeting(reception: any): string | null {
+  for (const flow of [reception?.form, reception?.volume]) {
+    const m = (Array.isArray(flow?.messages) ? flow.messages : []).find(
+      (x: any) => x?.kind === 'text' && x.enabled !== false && typeof x.text === 'string' && x.text.trim());
+    if (m) return m.text.trim();
+  }
+  return null;
 }
 
 export async function listKits(): Promise<KitSummary[]> {
@@ -78,6 +89,7 @@ export async function listKits(): Promise<KitSummary[]> {
     kitName: d.data?.kit?.name ?? '',
     category: d.data?.kit?.category ?? null,
     template: !!d.data?.template,
+    greeting: firstGreeting(d.data?.agent?.reception),
     publicLink: { enabled: !!d.publicLink?.enabled, token: d.publicLink?.token ?? null },
     updatedAt: d.updatedAt,
   }));
