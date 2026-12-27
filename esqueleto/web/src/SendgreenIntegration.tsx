@@ -61,7 +61,7 @@ export default function SendgreenIntegration({ agentKey, cfg, set, info, setInfo
     <>
       {err && <div className="alert warning">{err}</div>}
 
-      <h3>1. Conexão com o Sendgreen</h3>
+      <h2>Conexão com o Sendgreen</h2>
       <p className="muted">
         No Sendgreen: Configurações → <strong>Motor IA</strong> → no número, cole a URL abaixo, ligue o motor e gere a chave.
         Depois copie de lá a URL da API, o ID da conta, o segredo de assinatura e a chave.
@@ -94,7 +94,7 @@ export default function SendgreenIntegration({ agentKey, cfg, set, info, setInfo
       </div>
       <p className="muted">O teste usa a configuração salva: salve o agente antes de testar se mudou o ID da conta.</p>
 
-      <h3>2. Kanban do Sendgreen</h3>
+      <h2>Kanban do Sendgreen</h2>
       {!catalog && <p className="muted">Sem carregar, os seletores mostram só os ids já salvos.</p>}
 
       <h4>Etapa do agente → etapa do Sendgreen</h4>
@@ -103,7 +103,7 @@ export default function SendgreenIntegration({ agentKey, cfg, set, info, setInfo
           <button type="button" className="btn small" onClick={() => onImportStages(importSendgreenStages(stages, cfg.stage_map, catalog.stages))}>
             Importar as {catalog.stages.length} etapas do Sendgreen para o agente
           </button>
-          <small className="muted">Cria no agente as etapas que faltam (aba CRM / Kanban) e liga cada uma à do Sendgreen. As que já existem ficam. Depois é só salvar.</small>
+          <small className="muted">Cria no agente as etapas que faltam (tela Configuração, em Etapas do CRM) e liga cada uma à do Sendgreen. As que já existem ficam. Depois é só salvar.</small>
         </div>
       )}
       <div className="crm-table">
@@ -117,7 +117,7 @@ export default function SendgreenIntegration({ agentKey, cfg, set, info, setInfo
             </select>
           </div>
         ))}
-        {!stages.length && <small className="muted">Cadastre as etapas na aba CRM / Kanban.</small>}
+        {!stages.length && <small className="muted">Cadastre as etapas na tela Configuração, em Etapas do CRM.</small>}
       </div>
 
       <h4>Etapas em que a IA atende</h4>
@@ -164,7 +164,7 @@ export default function SendgreenIntegration({ agentKey, cfg, set, info, setInfo
             </select>
           </div>
         ))}
-        {!labels.length && <small className="muted">Sem etiquetas na aba CRM / Kanban.</small>}
+        {!labels.length && <small className="muted">Sem etiquetas na tela Configuração, em Etapas do CRM.</small>}
       </div>
 
       <h4>Campos personalizados do contato → dados do atendimento</h4>

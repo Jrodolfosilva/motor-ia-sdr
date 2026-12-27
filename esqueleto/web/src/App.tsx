@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, Bot, Calculator, LogOut, Menu, Settings, Users as UsersIcon, X, type LucideIcon } from 'lucide-react';
+import { BarChart3, Bot, Calculator, LogOut, Menu, Plug, Settings, Users as UsersIcon, X, type LucideIcon } from 'lucide-react';
 import Simulator from './Simulator';
 import Login from './Login';
 import { api, setKitKey, type AgentSummary, type AuthUser } from './api';
@@ -14,9 +14,9 @@ import { AgentAvatar } from './agentLook';
 import { Logo } from './Logo';
 import { WaLogo } from './waIcons';
 
-type Tab = 'agents' | 'sim' | 'agent' | 'costs' | 'report' | 'users';
+type Tab = 'agents' | 'sim' | 'agent' | 'integrations' | 'costs' | 'report' | 'users';
 
-const HASH: Record<Tab, string> = { agents: 'agentes', sim: 'simulador', agent: 'agente', costs: 'custos', report: 'relatorio', users: 'usuarios' };
+const HASH: Record<Tab, string> = { agents: 'agentes', sim: 'simulador', agent: 'agente', integrations: 'integracoes', costs: 'custos', report: 'relatorio', users: 'usuarios' };
 /** "#relatorio/custos" → aba relatorio (o resto é da própria tela). */
 const fromHash = (): Tab => {
   const h = location.hash.slice(1).split('/')[0];
@@ -28,6 +28,7 @@ type NavIcon = LucideIcon | typeof WaLogo;
 const AGENT_NAV: { id: Tab; label: string; icon: NavIcon }[] = [
   { id: 'sim', label: 'Simulador', icon: WaLogo },
   { id: 'agent', label: 'Configuração', icon: Settings },
+  { id: 'integrations', label: 'Integrações', icon: Plug },
   { id: 'report', label: 'Relatório', icon: BarChart3 },
   { id: 'costs', label: 'Estimativa de custo', icon: Calculator },
 ];
@@ -163,6 +164,7 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
               {/* simulador fica montado para não perder a conversa ao trocar de aba (key: um por agente) */}
               <div hidden={tab !== 'sim'}><PageHead title="Simulador" sub="Converse com o agente como se fosse o cliente. Nada é enviado ao WhatsApp." /><Simulator key={agentKey} agentKey={agentKey} /></div>
               {tab === 'agent' && <><PageHead title="Configuração" sub="O que o agente fala, pergunta e faz em cada etapa do atendimento." /><AgentEditor key={agentKey} agentKey={agentKey} onSaved={refreshAgents} /></>}
+              {tab === 'integrations' && <><PageHead title="Integrações" sub="WhatsApp, CRM e provedores de IA que este agente usa." /><AgentEditor key={`${agentKey}:int`} agentKey={agentKey} view="integrations" onSaved={refreshAgents} /></>}
               {tab === 'costs' && admin && <><PageHead title="Estimativa de custo" sub="Quanto a IA deve custar conforme o volume de conversas." /><CostEstimator key={agentKey} agentKey={agentKey} /></>}
               {tab === 'report' && admin && <Reports key={agentKey} agentKey={agentKey} />}
             </>

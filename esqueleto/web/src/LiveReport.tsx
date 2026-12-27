@@ -75,7 +75,7 @@ export function LiveReport({ agentKey }: { agentKey: string }) {
 
   return (
     <>
-      <h3>6. Relatório do dia</h3>
+      <h2>Conversas do dia</h2>
       <p className="muted">Só leads criados no Bitrix no período (desde a meia-noite) × conversas que o motor registrou. Leads de outros dias ficam de fora. O log some 7 dias depois da última mensagem.</p>
       <div className="int-actions">
         <select value={days} onChange={(e) => { const d = Number(e.target.value); setDays(d); load(d); }}>

@@ -5,6 +5,8 @@ import GuardrailsEditor, { emptyGuardrails } from './GuardrailsEditor';
 import CrmEditor, { emptyCrm } from './CrmEditor';
 import PublicLinkCard from './PublicLinkCard';
 import IntegrationEditor from './IntegrationEditor';
+import type { AiUse, IntegrationPart } from './IntegrationCard';
+import { AiHealthCard } from './LiveReport';
 import { useIsAdmin } from './user';
 import { unsaved } from './ui';
 import {
@@ -15,7 +17,7 @@ type Section = 'geral' | 'conduta' | 'crm' | 'integracao' | 'recepcao' | 'explic
 
 /** Seções na ordem das etapas da conversa; `group` vira um subtítulo no menu. */
 const SECTIONS: { id: Section; label: string; group?: string }[] = [
-  { id: 'geral', label: 'Geral e modelos', group: 'Agente' },
+  { id: 'geral', label: 'Geral', group: 'Agente' },
   { id: 'prompt', label: 'Instruções da IA' },
   { id: 'conduta', label: 'Conduta e limites' },
   { id: 'faq', label: 'FAQ' },
@@ -27,8 +29,7 @@ const SECTIONS: { id: Section; label: string; group?: string }[] = [
   { id: 'classificacao', label: '5. Classificação' },
   { id: 'mensagens', label: '6. Encerramento' },
   { id: 'followup', label: 'Follow-up (inatividade)' },
-  { id: 'crm', label: 'Etapas do CRM', group: 'Integração' },
-  { id: 'integracao', label: 'WhatsApp e CRM' },
+  { id: 'crm', label: 'Etapas do CRM', group: 'CRM' },
   { id: 'publico', label: 'Link público e teste', group: 'Teste' },
   { id: 'json', label: 'Arquivo completo (JSON)', group: 'Avançado' },
 ];
@@ -332,13 +333,34 @@ function RuleRow({ rule, fields, onChange, onRemove }: {
 
 // ---------- tela ----------
 
-export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; onSaved?: () => void }) {
+/** Abas da tela Integrações; a aberta fica no endereço (#integracoes/bitrix). */
+const PARTS: { id: IntegrationPart; label: string }[] = [
+  { id: 'geral', label: 'Visão geral' },
+  { id: 'falefacil', label: 'Fale Fácil' },
+  { id: 'bitrix', label: 'Bitrix' },
+  { id: 'sendgreen', label: 'Sendgreen' },
+  { id: 'ia', label: 'Provedores de IA' },
+  { id: 'conversas', label: 'Conversas do dia' },
+];
+const partHash = (p: IntegrationPart) => (p === 'geral' ? '#integracoes' : `#integracoes/${p}`);
+const partFromHash = (): IntegrationPart => PARTS.find((p) => partHash(p.id) === location.hash)?.id ?? 'geral';
+
+/** Edita o agente. `view`: a tela Configuração ou a tela Integrações (mesmo salvar, partes diferentes do agente). */
+export default function AgentEditor({ agentKey, onSaved, view = 'config' }: { agentKey: string; onSaved?: () => void; view?: 'config' | 'integrations' }) {
+  const integrations = view === 'integrations';
   const admin = useIsAdmin();
   const [loaded, setLoaded] = useState<AgentConfig | null>(null);
   const [link, setLink] = useState<PublicLink>({ enabled: false, token: null });
   const [kit, setKit] = useState<KitFile | null>(null);
   const [prompt, setPrompt] = useState('');
-  const [section, setSection] = useState<Section>('geral');
+  const [section, setSection] = useState<Section>(integrations ? 'integracao' : 'geral');
+  const [partRaw, setPart] = useState<IntegrationPart>(partFromHash);
+  const part = partRaw === 'ia' && !admin ? 'geral' : partRaw;
+  useEffect(() => {
+    const onHash = () => setPart(partFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [jsonDraft, setJsonDraft] = useState('');
@@ -388,6 +410,11 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
   const setKitInfo = (patch: Partial<KitFile['kit']>) => setKit({ ...kit, kit: { ...k, ...patch } });
   const fieldKeys = a.required_fields.map((f) => f.key).filter(Boolean);
   const docs = a.required_documents ?? [];
+  const roleModels = MODEL_ROLES.map(([role, label]) => ({ label, model: a.models?.[role] || (role === 'transcription' ? '' : a.model ?? '') }));
+  const ai: AiUse[] = !admin ? [] : ([['together', 'Together'], ['google', 'Google AI Studio']] as const).map(([id, name]) => {
+    const mine = roleModels.filter((r) => providerOf(r.model) === id);
+    return { id, name, hasKey: loaded.aiKeys[id], roles: mine.map((r) => r.label), models: mine.map((r) => r.model) };
+  });
 
   const save = async () => {
     let toSave = kit;
@@ -427,16 +454,23 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
   };
 
   return (
-    <div className="editor">
-      <aside className="editor-nav">
+    <div className={`editor${integrations ? ' solo' : ''}`}>
+      {integrations && (
+        <nav className="tabs" aria-label="Integrações">
+          {PARTS.filter((p) => p.id !== 'ia' || admin).map((p) => (
+            <a key={p.id} href={partHash(p.id)} className={part === p.id ? 'on' : ''} aria-current={part === p.id ? 'page' : undefined}>{p.label}</a>
+          ))}
+        </nav>
+      )}
+      {!integrations && <aside className="editor-nav">
         {SECTIONS.map((s) => (
           <div key={s.id} className="nav-entry">
             {s.group && <div className="nav-group">{s.group}</div>}
-            <button className={section === s.id ? 'on' : ''} aria-current={section === s.id ? 'true' : undefined} onClick={() => setSection(s.id)}>{s.id === 'integracao' ? (a.integration?.channel === 'sendgreen' ? 'Sendgreen' : 'Fale Fácil + Bitrix') : s.label}</button>
+            <button className={section === s.id ? 'on' : ''} aria-current={section === s.id ? 'true' : undefined} onClick={() => setSection(s.id)}>{s.label}</button>
           </div>
         ))}
         {admin && missingAiKeys(a, loaded.aiKeys).map((k) => <div key={k} className="warn">{k} não definida no servidor. As funções da IA que usam esse provedor não vão responder.</div>)}
-      </aside>
+      </aside>}
 
       <TemplatesCtx.Provider value={a.templates ?? []}>
       <section className="editor-main">
@@ -462,17 +496,6 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
                 Usar como modelo para criar outros agentes
               </label>
               <Area label="Informações da empresa" rows={10} value={k.company_info} onChange={(v) => setKitInfo({ company_info: v })} hint="A IA consulta isto para responder. Honorários, prazos, prova social etc." />
-              {admin && <><h2>Modelos</h2>
-              <ProviderForAll provider={a.provider} model={a.model} models={a.models} keys={loaded.aiKeys} onChange={setAgent} />
-              <p className="muted">Se quiser misturar, troque só a função desejada. Depois de salvar, confira em Integração → Status da IA se todos respondem.</p>
-              <div className="grid2">
-                <ModelPicker label="Modelo padrão" hint="Usado na função que estiver vazia." value={a.model} suggest={GOOGLE_DEFAULT.responder} keys={loaded.aiKeys} onChange={(v) => setAgent({ model: v || undefined })} />
-                {MODEL_ROLES.map(([role, label, hint]) => (
-                  <ModelPicker key={role} label={label} hint={hint} value={a.models?.[role]} suggest={GOOGLE_DEFAULT[role]} keys={loaded.aiKeys}
-                    inherited={role === 'transcription' ? undefined : a.model}
-                    togetherModel={role === 'vision' ? TOGETHER_VISION : undefined} onChange={(v) => setAgent({ models: { ...a.models, [role]: v } })} />
-                ))}
-              </div></>}
               <h2>Limites</h2>
               <div className="grid3">
                 <Num label="Máximo de turnos" value={a.max_turns} onChange={(v) => setAgent({ max_turns: v ?? 20 })} hint="Passou disso, vai para a equipe" />
@@ -589,8 +612,30 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
             </>
           )}
 
-          {section === 'integracao' && (
+          {section === 'integracao' && part === 'ia' && (
+            <>
+              <h2>Situação dos provedores</h2>
+              {ai.filter((p) => !p.hasKey).map((p) => <p key={p.id} className="muted">{p.name}: chave {AI_KEY_ENV[p.id]} não definida no servidor.</p>)}
+              <AiHealthCard agentKey={agentKey} />
+              <h2>Modelos de IA</h2>
+              <ProviderForAll provider={a.provider} model={a.model} models={a.models} keys={loaded.aiKeys} onChange={setAgent} />
+              <p className="muted">Se quiser misturar, troque só a função desejada. Depois de salvar, teste aqui em cima se todos respondem.</p>
+              <div className="grid2">
+                <ModelPicker label="Modelo padrão" hint="Usado na função que estiver vazia." value={a.model} suggest={GOOGLE_DEFAULT.responder} keys={loaded.aiKeys} onChange={(v) => setAgent({ model: v || undefined })} />
+                {MODEL_ROLES.map(([role, label, hint]) => (
+                  <ModelPicker key={role} label={label} hint={hint} value={a.models?.[role]} suggest={GOOGLE_DEFAULT[role]} keys={loaded.aiKeys}
+                    inherited={role === 'transcription' ? undefined : a.model}
+                    togetherModel={role === 'vision' ? TOGETHER_VISION : undefined} onChange={(v) => setAgent({ models: { ...a.models, [role]: v } })} />
+                ))}
+              </div>
+            </>
+          )}
+          {section === 'integracao' && part !== 'ia' && (
             <IntegrationEditor
+              part={part}
+              onPart={(p) => { location.hash = partHash(p); }}
+              dirty={dirty}
+              ai={ai}
               agentKey={agentKey}
               value={a.integration}
               templates={a.templates ?? []}

@@ -213,7 +213,7 @@ export default function CostReport({ agentKey }: { agentKey: string }) {
           <div className="card-head">
             <div>
               <h2>Conversas ({nf(convs.length)})</h2>
-              <p>Custo de cada conversa até agora. O histórico das mensagens fica na aba Configuração › Integração (7 dias).</p>
+              <p>Custo de cada conversa até agora. O histórico das mensagens fica em Integrações, Conversas do dia (7 dias).</p>
             </div>
             <select value={filter} onChange={(e) => setFilter(e.target.value as CostOutcome | '')}>
               <option value="">Todos os desfechos</option>
