@@ -122,12 +122,12 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
                   {agents.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}
                 </select>
               </label>
-              {AGENT_NAV.filter(({ id }) => allowed(id)).map(({ id, label, icon }) => link(id, label, icon))}
             </div>
           )}
           <div className="sidenav-group">
             <span className="sidenav-title">Geral</span>
             {link('agents', 'Agentes', Bot)}
+            {current && AGENT_NAV.filter(({ id }) => allowed(id)).map(({ id, label, icon }) => link(id, label, icon))}
             {admin && link('users', 'Usuários', UsersIcon)}
           </div>
         </nav>

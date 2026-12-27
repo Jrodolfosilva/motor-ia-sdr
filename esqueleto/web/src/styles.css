@@ -132,7 +132,7 @@ p a, td a, small a { color: inherit; text-underline-offset: 3px; }
 .sidebar-user strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-user small { font-size: var(--t-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-user .icon-btn { flex-shrink: 0; }
-.agent-switch { display: block; padding: 0 0 6px; }
+.agent-switch { display: flex; flex-direction: column; }
 .agent-switch select { width: 100%; min-height: 40px; font-weight: 600; text-overflow: ellipsis; }
 a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
