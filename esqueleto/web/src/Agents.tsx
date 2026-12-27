@@ -1,11 +1,11 @@
 // Lista de agentes: quem está atendendo, quanto e desde quando.
 // Criar: em branco ou a partir de outro agente, escolhendo quais partes do fluxo copiar.
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Bot, CalendarDays, Check, Copy, MessageCircle, MoreHorizontal, Plus, Search } from 'lucide-react';
+import { Check, Copy, MoreHorizontal, Plus, Search } from 'lucide-react';
 import { api, publicLinkUrl, type AgentActivity, type AgentSummary, type KitSection, type PublicLink } from './api';
 import { useIsAdmin } from './user';
 import { AgentAvatar, categoryLabel } from './agentLook';
-import { PageHead, Stat, confirmDialog } from './ui';
+import { PageHead, confirmDialog } from './ui';
 
 const CHANNEL = { sendgreen: 'pelo Sendgreen', bitrix: 'pelo Bitrix' } as const;
 
@@ -202,18 +202,13 @@ export default function Agents({ onOpen, onChanged }: {
   );
 }
 
-/** Resumo do dia: números, situação dos agentes e conversas por dia, somando todos. */
+/** Resumo: situação dos agentes e conversas por dia, somando todos. */
 function Overview({ agents }: { agents: AgentSummary[] }) {
   const live = agents.filter((a) => a.live).length;
   const models = agents.filter((a) => !a.live && a.template).length;
   const off = agents.length - live - models;
   const acts = agents.flatMap((a) => (a.activity ? [a.activity] : []));
   const days = (acts[0]?.days ?? []).map((d, i) => ({ date: d.date, count: acts.reduce((n, x) => n + (x.days[i]?.count ?? 0), 0) }));
-  const week = days.reduce((n, d) => n + d.count, 0);
-  const today = days[days.length - 1]?.count ?? 0;
-  const yesterday = days[days.length - 2]?.count ?? 0;
-  const failing = agents.filter((a) => a.activity?.failuresToday);
-  const failures = failing.reduce((n, a) => n + a.activity!.failuresToday, 0);
   const max = Math.max(1, ...days.map((d) => d.count));
   const nf = (n: number) => n.toLocaleString('pt-BR');
   const parts = [
@@ -222,13 +217,6 @@ function Overview({ agents }: { agents: AgentSummary[] }) {
     { cls: 'p-model', label: 'Modelos', n: models },
   ].filter((p) => p.n > 0);
   return (
-    <>
-      <div className="stats">
-        <Stat icon={Bot} label="Agentes atendendo" value={live} note={`de ${agents.length} no painel`} />
-        <Stat icon={MessageCircle} label="Conversas novas hoje" value={nf(today)} note={`${nf(yesterday)} ontem`} />
-        <Stat icon={AlertTriangle} label="Falhas da IA hoje" value={nf(failures)} alerting={failures > 0} note={failing.length ? failing.map((a) => a.name).join(', ') : 'Tudo respondendo'} />
-        <Stat mint icon={CalendarDays} label="Conversas em 7 dias" value={nf(week)} note={`média de ${nf(Math.round(week / 7))} por dia`} />
-      </div>
       <div className="duo">
         <section className="card">
           <div className="card-head"><div><h2>Situação dos agentes</h2><p>Quem está ligado no WhatsApp</p></div></div>
@@ -254,7 +242,6 @@ function Overview({ agents }: { agents: AgentSummary[] }) {
           </ol>
         </section>
       </div>
-    </>
   );
 }
 

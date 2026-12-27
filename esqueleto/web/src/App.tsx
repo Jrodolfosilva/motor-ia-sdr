@@ -111,11 +111,6 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
       <aside className="sidebar">
         <a className="logo" href={`#${HASH.agents}`} onClick={(e) => go(e, 'agents')}><Logo /></a>
         <nav className="sidenav" aria-label="Menu principal">
-          <div className="sidenav-group">
-            <span className="sidenav-title">Geral</span>
-            {link('agents', 'Agentes', Bot)}
-            {admin && link('users', 'Usuários', UsersIcon)}
-          </div>
           {current && (
             <div className="sidenav-group">
               <label className="agent-switch">
@@ -127,6 +122,11 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
               {AGENT_NAV.filter(({ id }) => allowed(id)).map(({ id, label, icon }) => link(id, label, icon))}
             </div>
           )}
+          <div className="sidenav-group">
+            <span className="sidenav-title">Geral</span>
+            {link('agents', 'Agentes', Bot)}
+            {admin && link('users', 'Usuários', UsersIcon)}
+          </div>
         </nav>
       </aside>
       {menuOpen && <button type="button" className="backdrop" aria-label="Fechar menu" onClick={() => setMenuOpen(false)} />}
