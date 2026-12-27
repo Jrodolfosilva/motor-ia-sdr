@@ -2,6 +2,7 @@
 // com o histórico de cada conversa.
 import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { confirmDialog } from './ui';
 import { api, type AiHealth, type LiveLog, type LiveLogSummary, type LiveReport as Report } from './api';
 
 const fmt = (d: string | null | undefined) => (d ? new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
@@ -21,11 +22,11 @@ function History({ agentKey, id }: { agentKey: string; id: string }) {
     <div className="log-history">
       {log.messages.map((m, i) => (
         <div key={i} className={`log-msg ${m.role}`}>
-          <small>{m.role === 'user' ? 'Lead' : m.role === 'assistant' ? 'IA' : 'Evento'} · {fmt(m.createdAt)}</small>
+          <small>{m.role === 'user' ? 'Lead' : m.role === 'assistant' ? 'IA' : 'Evento'}, {fmt(m.createdAt)}</small>
           <span>
             {m.role === 'event'
               ? (m.event?.message ?? (m.event?.kind ? `${m.event.kind}${m.event.summary ? `: ${m.event.summary}` : ''}` : m.body))
-              : (m.transcript ? `🎤 ${m.transcript}` : m.body) || `[${m.type}]`}
+              : (m.transcript ? `(áudio) ${m.transcript}` : m.body) || `[${m.type}]`}
           </span>
         </div>
       ))}
@@ -40,7 +41,7 @@ function ConvRow({ agentKey, c }: { agentKey: string; c: LiveLogSummary }) {
       <button type="button" className="btn small" onClick={() => setOpen(!open)}>{open ? 'Fechar' : 'Ver conversa'}</button>
       <ConvBadge c={c} />
       <small className="muted">
-        {c.inbound} msg(s) do lead · {c.status}{c.classification ? ` · ${c.classification}` : ''} · início {fmt(c.startedAt)} · última {fmt(c.lastAt)}
+        {c.inbound} {c.inbound === 1 ? 'mensagem' : 'mensagens'} do lead, de {fmt(c.startedAt)} a {fmt(c.lastAt)}{c.classification ? `. Classificação: ${c.classification}` : ''}
       </small>
       {open && <History agentKey={agentKey} id={c.id} />}
     </div>
@@ -62,8 +63,8 @@ export function LiveReport({ agentKey }: { agentKey: string }) {
 
   const leads = (rep?.leads ?? []).filter((l) => !onlyAi || l.conversations.some((c) => c.aiReplies > 0));
 
-  const reset = () => {
-    if (!confirm('Zerar o relatório a partir de agora? Leads e conversas anteriores somem desta lista, mas nada é apagado (dá para desfazer).')) return;
+  const reset = async () => {
+    if (!await confirmDialog({ title: 'Zerar o relatório a partir de agora?', body: 'Leads e conversas anteriores somem desta lista, mas nada é apagado. Dá para desfazer.', action: 'Zerar relatório' })) return;
     setBusy(true);
     api.resetLiveReport(agentKey).then(() => load()).catch((e) => { setErr(e.message); setBusy(false); });
   };
@@ -108,7 +109,7 @@ export function LiveReport({ agentKey }: { agentKey: string }) {
                 <strong>
                   {l.name || '(sem nome)'} {l.leadUrl ? <a href={l.leadUrl} target="_blank" rel="noreferrer">lead #{l.leadId}</a> : `#${l.leadId}`}
                 </strong>
-                <small>{l.phone ?? 'sem telefone'} · entrou {fmt(l.createdAt)} · etapa no Bitrix: {l.bitrixStage}</small>
+                <small>{l.phone ?? 'Sem telefone'}, entrou {fmt(l.createdAt)}. Etapa no Bitrix: {l.bitrixStage}</small>
               </span>
               {l.conversations.length
                 ? l.conversations.map((c) => <ConvRow key={c.id} agentKey={agentKey} c={c} />)
@@ -135,7 +136,7 @@ export function AiHealthCard({ agentKey }: { agentKey: string }) {
   return (
     <div className={`fu-box ai-health ${h ? (h.ok ? 'ok' : 'bad') : ''}`}>
       <div className="int-actions" style={{ marginTop: 0 }}>
-        <strong>{busy ? 'Testando a IA…' : !h ? 'Status da IA' : h.ok ? '🟢 IA funcionando' : '🔴 IA com problema'}</strong>
+        <strong>{busy ? 'Testando a IA…' : !h ? 'Status da IA' : h.ok ? 'IA funcionando' : 'IA com problema'}</strong>
         <button type="button" className="btn small" disabled={busy} onClick={check}><RefreshCw size={13} /> Testar agora</button>
         {h && <small className="muted">testado {fmt(h.checkedAt)}</small>}
       </div>
@@ -144,11 +145,11 @@ export function AiHealthCard({ agentKey }: { agentKey: string }) {
         <ul className="ai-health-list">
           {h.models.map((m) => (
             <li key={m.model}>
-              {m.ok ? '🟢' : '🔴'} <code>{m.model}</code> <small className="muted">({m.provider}: {m.roles.join(', ')}) · {m.ms} ms</small>
+              <span className={`state ${m.ok ? 'on' : 'bad'}`}>{m.ok ? 'Ok' : 'Falhou'}</span> <code>{m.model}</code> <small className="muted">{m.provider}, {m.roles.join(', ')}, {m.ms} ms</small>
               {!m.ok && <div className="error">{m.detail}</div>}
             </li>
           ))}
-          <li>{h.mongo ? '🟢' : '🔴'} Banco (MongoDB) · {h.redis ? '🟢' : '🔴'} Redis</li>
+          <li><span className={`state ${h.mongo ? 'on' : 'bad'}`}>Banco</span> <span className={`state ${h.redis ? 'on' : 'bad'}`}>Redis</span></li>
         </ul>
       )}
     </div>

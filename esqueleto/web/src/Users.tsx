@@ -1,11 +1,12 @@
 // Usuários do painel (só admin). Editor: configura só os agentes marcados, sem ver custos nem modelos de IA.
 // O admin define nome, e-mail e senha; a pessoa entra com e-mail + senha.
 import { useEffect, useState } from 'react';
-import { KeyRound, Plus, Trash2, UserCheck, UserX } from 'lucide-react';
+import { MoreHorizontal, Plus } from 'lucide-react';
 import { api, type AgentSummary, type PanelUser, type UserRole } from './api';
 import { useUser } from './user';
+import { PageHead, confirmDialog } from './ui';
+import { ago } from './Agents';
 
-const ROLE_LABEL: Record<UserRole, string> = { admin: 'Admin', editor: 'Editor' };
 const ROLE_HINT: Record<UserRole, string> = {
   admin: 'Acesso total: todos os agentes, custos, modelos de IA e usuários.',
   editor: 'Configura e testa só os agentes marcados. Não vê custos, relatório de gastos nem quais IAs são usadas.',
@@ -21,7 +22,7 @@ function AgentPicker({ agents, value, onChange }: { agents: AgentSummary[]; valu
             checked={value.includes(a.key)}
             onChange={(e) => onChange(e.target.checked ? [...value, a.key] : value.filter((k) => k !== a.key))}
           />
-          {a.name} <small className="muted"><code>{a.key}</code></small>
+          {a.name}
         </label>
       ))}
     </div>
@@ -88,25 +89,24 @@ export default function Users() {
     setNotice(`Senha de ${u.name} alterada.`);
   });
 
-  const remove = (u: PanelUser) => {
-    if (!window.confirm(`Excluir o usuário ${u.name} (${u.email})? Ele perde o acesso na hora. Não dá para desfazer.`)) return;
+  const remove = async (u: PanelUser) => {
+    const ok = await confirmDialog({ title: `Excluir ${u.name}?`, body: `${u.email} perde o acesso na hora. Não dá para desfazer.`, action: 'Excluir usuário', danger: true });
+    if (!ok) return;
     run(async () => { await api.deleteUser(u.id); await load(); });
   };
 
-  if (!users) return <div className="editor-loading">{error ? `Erro: ${error}` : 'Carregando usuários…'}</div>;
+  if (!users) return <><PageHead title="Usuários" /><p className="empty">{error ? `Erro: ${error}` : 'Carregando usuários…'}</p></>;
 
   return (
-    <div className="users">
-      <div className="agents-bar">
-        <span className="muted">{users.length} {users.length === 1 ? 'usuário' : 'usuários'}</span>
-        <div className="spacer" />
-        <button className="btn primary" onClick={() => setCreating((v) => !v)}><Plus size={16} /> Novo usuário</button>
-      </div>
+    <>
+      <PageHead title="Usuários">
+        {!creating && <button className="btn primary" onClick={() => setCreating(true)}><Plus size={16} /> Novo usuário</button>}
+      </PageHead>
       {error && <div className="alert danger">{error}</div>}
       {notice && <div className="alert success">{notice}</div>}
 
       {creating && (
-        <section className="card">
+        <section className="panel">
           <h2>Novo usuário</h2>
           <div className="grid2">
             <label className="f"><span>Nome</span>
@@ -141,52 +141,59 @@ export default function Users() {
         </section>
       )}
 
-      <div className="agent-grid">
-        {users.map((u) => {
-          const self = u.id === me?.id;
-          return (
-            <section key={u.id} className={`card agent-card${u.active ? '' : ' inactive'}`}>
-              <div className="agent-head">
-                <div className="agent-name">
+      <table className="roster users">
+        <thead><tr><th>Pessoa</th><th>Perfil</th><th>Agentes</th><th>Último acesso</th><th><span className="sr-only">Ações</span></th></tr></thead>
+        <tbody>
+          {users.map((u) => {
+            const self = u.id === me?.id;
+            return (
+              <tr key={u.id} className={u.active ? '' : 'inactive'}>
+                <td className="r-name">
                   <strong>{u.name}{self ? ' (você)' : ''}</strong>
                   <small>{u.email}</small>
-                </div>
-                <span className={`badge ${u.role === 'admin' ? 'warning' : 'success'}`}>{ROLE_LABEL[u.role]}</span>
-                {!u.active && <span className="badge">desativado</span>}
-              </div>
-              <label className="f"><span>Perfil</span>
-                <select value={u.role} disabled={self || busy} onChange={(e) => {
-                  const role = e.target.value as UserRole;
-                  if (role === 'editor' && !agents.length) return;
-                  update(u, role === 'editor' ? { role, agents: u.agents.length ? u.agents : [agents[0].key] } : { role });
-                }}>
-                  <option value="editor">Editor</option>
-                  <option value="admin">Admin</option>
-                </select>
-              </label>
-              {u.role === 'editor' && (
-                <div className="f"><span>Agentes</span>
-                  <AgentPicker agents={agents} value={u.agents} onChange={(v) => { if (v.length) update(u, { agents: v }); }} />
-                </div>
-              )}
-              <small className="muted">
-                Entra com {u.login === 'senha' ? 'e-mail + senha' : 'app autenticador'} · Último acesso: {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('pt-BR') : 'nunca'}
-              </small>
-              {pwFor === u.id && <PasswordBox user={u} busy={busy} onSave={(pw) => savePassword(u, pw)} onClose={() => setPwFor(null)} />}
-              <div className="row">
-                <button className="btn small" disabled={busy} onClick={() => setPwFor(pwFor === u.id ? null : u.id)}><KeyRound size={14} /> {u.login === 'senha' ? 'Trocar senha' : 'Definir senha'}</button>
-                {!self && (
-                  <button className="btn small" disabled={busy} onClick={() => update(u, { active: !u.active })}>
-                    {u.active ? <><UserX size={14} /> Desativar</> : <><UserCheck size={14} /> Reativar</>}
-                  </button>
-                )}
-                <div className="spacer" />
-                {!self && <button className="btn small danger-btn" disabled={busy} onClick={() => remove(u)} title="Excluir"><Trash2 size={14} /></button>}
-              </div>
-            </section>
-          );
-        })}
-      </div>
-    </div>
+                  {!u.active && <small className="r-fail">Acesso desativado</small>}
+                </td>
+                <td data-label="Perfil">
+                  <select aria-label={`Perfil de ${u.name}`} value={u.role} disabled={self || busy} onChange={(e) => {
+                    const role = e.target.value as UserRole;
+                    if (role === 'editor' && !agents.length) return;
+                    update(u, role === 'editor' ? { role, agents: u.agents.length ? u.agents : [agents[0].key] } : { role });
+                  }}>
+                    <option value="editor">Editor</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </td>
+                <td data-label="Agentes">
+                  {u.role === 'admin' ? 'Todos' : (
+                    <details className="r-agents">
+                      <summary>{u.agents.length} de {agents.length}</summary>
+                      <AgentPicker agents={agents} value={u.agents} onChange={(v) => { if (v.length) update(u, { agents: v }); }} />
+                    </details>
+                  )}
+                </td>
+                <td data-label="Último acesso">
+                  {u.lastLoginAt ? <time dateTime={u.lastLoginAt} title={new Date(u.lastLoginAt).toLocaleString('pt-BR')}>{ago(u.lastLoginAt)}</time> : <span className="r-none">Nunca</span>}
+                  <small>{u.login === 'senha' ? 'com senha' : 'com app autenticador'}</small>
+                </td>
+                <td className="r-actions">
+                  {pwFor === u.id
+                    ? <PasswordBox user={u} busy={busy} onSave={(pw) => savePassword(u, pw)} onClose={() => setPwFor(null)} />
+                    : <button className="btn small" disabled={busy} onClick={() => setPwFor(u.id)}>{u.login === 'senha' ? 'Trocar senha' : 'Definir senha'}</button>}
+                  {!self && (
+                    <details className="more" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
+                      <summary aria-label={`Mais ações de ${u.name}`}><MoreHorizontal size={16} /></summary>
+                      <div tabIndex={-1}>
+                        <button type="button" disabled={busy} onClick={() => update(u, { active: !u.active })}>{u.active ? 'Desativar acesso' : 'Reativar acesso'}</button>
+                        <button type="button" className="danger" disabled={busy} onClick={() => remove(u)}>Excluir usuário</button>
+                      </div>
+                    </details>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </>
   );
 }

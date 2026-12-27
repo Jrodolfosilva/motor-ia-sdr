@@ -1,17 +1,75 @@
-// Lista de agentes: cada um é uma configuração do mesmo motor (um segmento, um cliente, um template).
+// Lista de agentes: quem está atendendo, quanto e desde quando.
 // Criar: em branco ou a partir de outro agente, escolhendo quais partes do fluxo copiar.
 import { useEffect, useMemo, useState } from 'react';
-import { MessageCircle, Pencil, Plus, Star, Trash2 } from 'lucide-react';
-import { api, type AgentSummary, type KitSection } from './api';
-import PublicLinkCard from './PublicLinkCard';
+import { Check, Copy, MoreHorizontal, Plus } from 'lucide-react';
+import { api, publicLinkUrl, type AgentActivity, type AgentSummary, type KitSection, type PublicLink } from './api';
 import { useIsAdmin } from './user';
-import { AgentAvatar, agentVars, categoryLabel } from './agentLook';
-import { waFormat } from './Phone';
+import { categoryLabel } from './agentLook';
+import { PageHead, confirmDialog } from './ui';
 
-export default function Agents({ current, onOpen }: {
-  current: string;
+const CHANNEL = { sendgreen: 'pelo Sendgreen', bitrix: 'pelo Bitrix' } as const;
+
+/** "há 5 min", "há 3 h", "ontem", "12/12". */
+export function ago(iso: string, now = Date.now()): string {
+  const min = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
+  if (min < 1) return 'agora';
+  if (min < 60) return `há ${min} min`;
+  const day = (t: number) => Math.floor((t - 3 * 3_600_000) / 86_400_000); // dia em Brasília
+  const days = day(now) - day(Date.parse(iso));
+  if (days === 0) return `há ${Math.round(min / 60)} h`;
+  if (days === 1) return 'ontem';
+  if (days < 7) return `há ${days} dias`;
+  return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
+}
+
+const dm = (iso: string) => iso.slice(5).split('-').reverse().join('/');
+
+/** Conversas novas nos últimos 7 dias; hoje é a última barra. */
+function Week({ days }: { days: AgentActivity['days'] }) {
+  const max = Math.max(1, ...days.map((d) => d.count));
+  const total = days.reduce((n, d) => n + d.count, 0);
+  return (
+    <span className="week" role="img" aria-label={`${total} conversas novas nos últimos 7 dias`}>
+      {days.map((d, i) => (
+        <i key={d.date} className={i === days.length - 1 ? 'today' : ''} title={`${dm(d.date)}: ${d.count}`} style={{ height: `${Math.max(6, (d.count / max) * 100)}%` }} />
+      ))}
+    </span>
+  );
+}
+
+function TestLink({ agent, onChange, onError }: { agent: AgentSummary; onChange: (l: PublicLink) => void; onError: (m: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const { enabled, token } = agent.publicLink;
+  const toggle = async (on: boolean) => {
+    setBusy(true);
+    try { onChange(await api.setPublicLink(agent.key, { enabled: on })); } catch (e) { onError((e as Error).message); } finally { setBusy(false); }
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(publicLinkUrl(token!));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch { onError('Não consegui copiar. O link completo está em Configuração, Link público e teste.'); }
+  };
+  return (
+    <span className="test-link">
+      <label className="switch" title={enabled ? 'Desligar link de teste' : 'Ligar link de teste'}>
+        <input type="checkbox" checked={enabled} disabled={busy} aria-label={`Link de teste de ${agent.name}`} onChange={(e) => toggle(e.target.checked)} />
+        <span className="switch-track"><span /></span>
+      </label>
+      {enabled && token && (
+        <button type="button" className="text-btn" onClick={copy}>{copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Copiado' : 'Copiar'}</button>
+      )}
+    </span>
+  );
+}
+
+export default function Agents({ onOpen, onChanged }: {
   /** Abre o agente na aba indicada (e torna ele o agente atual do painel). */
   onOpen: (key: string, tab: 'agent' | 'sim') => void;
+  /** Lista mudou (agente excluído): o menu recarrega. */
+  onChanged: () => void;
 }) {
   const [agents, setAgents] = useState<AgentSummary[] | null>(null);
   const [sections, setSections] = useState<KitSection[]>([]);
@@ -24,27 +82,34 @@ export default function Agents({ current, onOpen }: {
   useEffect(() => { load(); }, []);
 
   const remove = async (a: AgentSummary) => {
-    if (!window.confirm(`Excluir o agente "${a.name}"? A configuração e as mídias dele somem e o link público para de funcionar. Não dá para desfazer.`)) return;
+    const ok = await confirmDialog({
+      title: `Excluir ${a.name}?`,
+      body: 'A configuração e as mídias somem e o link de teste para de funcionar. Não dá para desfazer.',
+      action: 'Excluir agente', danger: true,
+    });
+    if (!ok) return;
     try {
       await api.deleteAgent(a.key);
       load();
+      onChanged();
     } catch (e) {
       setError((e as Error).message);
     }
   };
 
-  if (!agents) return <div className="editor-loading">{error ? `Erro: ${error}` : 'Carregando agentes…'}</div>;
+  if (!agents) return <><PageHead title="Agentes" /><p className="empty">{error ? `Erro: ${error}` : 'Carregando agentes…'}</p></>;
 
-  const sorted = [...agents].sort((a, b) => Number(b.template) - Number(a.template));
+  // com falha hoje, atendendo, desligado, modelo
+  const rank = (a: AgentSummary) => (a.activity?.failuresToday ? 0 : a.live ? 1 : a.template ? 3 : 2);
+  const sorted = [...agents].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'pt-BR'));
+  const live = agents.filter((a) => a.live).length;
 
   return (
-    <div className="agents">
-      <div className="agents-bar">
-        <span className="muted">{agents.length} {agents.length === 1 ? 'agente' : 'agentes'} · mesmo motor, configurações diferentes</span>
-        <div className="spacer" />
-        {admin && <button className="btn primary" onClick={() => setCreating((v) => !v)}><Plus size={16} /> Novo agente</button>}
-      </div>
-      {error && <div className="alert danger">{error}</div>}
+    <>
+      <PageHead title={live === 0 ? 'Nenhum agente atendendo' : `${live} de ${agents.length} ${agents.length === 1 ? 'agente' : 'agentes'} atendendo`}>
+        {admin && !creating && <button className="btn primary" onClick={() => setCreating(true)}><Plus size={16} /> Novo agente</button>}
+      </PageHead>
+      {error && <div className="alert danger" role="alert">{error}</div>}
 
       {admin && creating && (
         <NewAgent
@@ -55,41 +120,58 @@ export default function Agents({ current, onOpen }: {
         />
       )}
 
-      <div className="agent-grid">
-        {sorted.map((a) => (
-          <section key={a.key} className={`card bot-card${a.key === current ? ' current' : ''}`} style={agentVars(a.key)}>
-            <div className="bot-cover">
-              <div className="bot-tags">
-                {a.template && <span className="badge warning"><Star size={12} /> template</span>}
-                {a.key === current && <span className="badge success">aberto</span>}
-              </div>
-              <div className="bot-preview">
-                <AgentAvatar agentKey={a.key} name={a.name} category={a.category} size={44} />
-                {a.greeting
-                  ? <p className="bot-bubble" title={a.greeting}>{waFormat(a.greeting)}</p>
-                  : <p className="bot-bubble empty">Sem mensagem de recepção</p>}
-              </div>
-            </div>
-            <div className="agent-name">
-              <strong>{a.name}</strong>
-              <small>{a.category ? `${categoryLabel(a.category)} · ` : ''}<code>{a.key}</code></small>
-            </div>
-            <PublicLinkCard
-              compact
-              agentKey={a.key}
-              link={a.publicLink}
-              onChange={(l) => setAgents((list) => list && list.map((x) => (x.key === a.key ? { ...x, publicLink: l } : x)))}
-            />
-            <div className="row bot-actions">
-              <button className="btn small primary" onClick={() => onOpen(a.key, 'agent')}><Pencil size={14} /> Editar</button>
-              <button className="btn small" onClick={() => onOpen(a.key, 'sim')}><MessageCircle size={14} /> Simular</button>
-              <div className="spacer" />
-              {admin && <button className="btn small danger-btn" onClick={() => remove(a)} disabled={agents.length <= 1} title="Excluir" aria-label={`Excluir ${a.name}`}><Trash2 size={14} /></button>}
-            </div>
-          </section>
-        ))}
-      </div>
-    </div>
+      <table className={`roster${admin ? '' : ' no-activity'}`}>
+        <thead>
+          <tr>
+            <th>Agente</th><th>WhatsApp</th>
+            {admin && <><th>Conversas novas</th><th>Última mensagem</th></>}
+            <th>Link de teste</th><th><span className="sr-only">Ações</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((a) => {
+            const act = a.activity;
+            const today = act?.days[act.days.length - 1]?.count ?? 0;
+            return (
+              <tr key={a.key}>
+                <td className="r-name">
+                  <button type="button" onClick={() => onOpen(a.key, 'agent')} title={a.key}>{a.name}</button>
+                  <small>{[categoryLabel(a.category), a.template && 'modelo'].filter(Boolean).join(', ')}</small>
+                </td>
+                <td data-label="WhatsApp">
+                  <span className={`state ${a.live ? 'on' : 'off'}`}>{a.live ? 'Atendendo' : 'Desligado'}</span>
+                  <small>{a.live ? CHANNEL[a.live] : 'só teste'}</small>
+                  {!!act?.failuresToday && <small className="r-fail">{act.failuresToday} {act.failuresToday === 1 ? 'falha' : 'falhas'} da IA hoje</small>}
+                </td>
+                {admin && (
+                  <>
+                    <td data-label="Conversas novas">
+                      {act?.lastAt ? <span className="r-volume"><Week days={act.days} /><span><strong>{today}</strong> hoje</span></span> : <span className="r-none">Nenhuma ainda</span>}
+                    </td>
+                    <td data-label="Última mensagem">{act?.lastAt ? <time dateTime={act.lastAt} title={new Date(act.lastAt).toLocaleString('pt-BR')}>{ago(act.lastAt)}</time> : <span className="r-none">Nunca</span>}</td>
+                  </>
+                )}
+                <td data-label="Link de teste">
+                  <TestLink agent={a} onError={setError} onChange={(l) => setAgents((list) => list && list.map((x) => (x.key === a.key ? { ...x, publicLink: l } : x)))} />
+                </td>
+                <td className="r-actions">
+                  <button className="btn small" onClick={() => onOpen(a.key, 'sim')}>Simular</button>
+                  <button className="btn small" onClick={() => onOpen(a.key, 'agent')}>Configurar</button>
+                  {admin && (
+                    <details className="more" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
+                      <summary aria-label={`Mais ações de ${a.name}`}><MoreHorizontal size={16} /></summary>
+                      <div tabIndex={-1}>
+                        <button type="button" className="danger" disabled={agents.length <= 1} onClick={() => remove(a)}>Excluir agente</button>
+                      </div>
+                    </details>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </>
   );
 }
 
@@ -129,13 +211,8 @@ function NewAgent({ agents, sections, onCancel, onCreated }: {
   };
 
   return (
-    <section className="card new-agent">
-      <div className="card-head">
-        <div>
-          <h2>Novo agente</h2>
-          <p>Comece em branco ou use outro agente como base. Com base, escolha quais partes do fluxo vêm prontas; o resto começa vazio para você configurar.</p>
-        </div>
-      </div>
+    <section className="panel new-agent">
+      <h2>Novo agente</h2>
       <div className="grid2">
         <label className="f">
           <span>Nome</span>
@@ -146,7 +223,7 @@ function NewAgent({ agents, sections, onCancel, onCreated }: {
           <select value={from} onChange={(e) => setFrom(e.target.value)}>
             <option value="">Em branco</option>
             {templates.length > 0 && (
-              <optgroup label="Templates">
+              <optgroup label="Modelos">
                 {templates.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}
               </optgroup>
             )}
@@ -178,7 +255,7 @@ function NewAgent({ agents, sections, onCancel, onCreated }: {
       )}
 
       <label className="f-check">
-        <input type="checkbox" checked={template} onChange={(e) => setTemplate(e.target.checked)} /> Marcar como template (aparece primeiro como base para novos agentes)
+        <input type="checkbox" checked={template} onChange={(e) => setTemplate(e.target.checked)} /> Usar como modelo para criar outros agentes
       </label>
 
       {error && <div className="alert danger">{error}</div>}

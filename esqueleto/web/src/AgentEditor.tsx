@@ -4,12 +4,9 @@ import ExplanationEditor, { emptyExplanation } from './ExplanationEditor';
 import GuardrailsEditor, { emptyGuardrails } from './GuardrailsEditor';
 import CrmEditor, { emptyCrm } from './CrmEditor';
 import PublicLinkCard from './PublicLinkCard';
-import {
-  Braces, Cable, ClipboardList, FileText, FlagTriangleRight, HandMetal, HelpCircle, Kanban, Lightbulb, Link2, MessageSquareText, Package, Repeat, Settings2, ShieldCheck, Tags,
-  type LucideIcon,
-} from 'lucide-react';
 import IntegrationEditor from './IntegrationEditor';
 import { useIsAdmin } from './user';
+import { unsaved } from './ui';
 import {
   api, type AgentConfig, type PublicLink, type Reception, type ReceptionMessage, type ClassificationLabel, type DocumentFileType, type FollowUpStep, type KitFile, type Product, type ProductCatalog, type TestLeadKind, type RequiredDocument, type Rule, type RuleOperator, type WhatsAppTemplate,
 } from './api';
@@ -17,23 +14,23 @@ import {
 type Section = 'geral' | 'conduta' | 'crm' | 'integracao' | 'recepcao' | 'explicacao' | 'prompt' | 'mensagens' | 'perguntas' | 'documentos' | 'classificacao' | 'faq' | 'produtos' | 'followup' | 'publico' | 'json';
 
 /** Seções na ordem das etapas da conversa; `group` vira um subtítulo no menu. */
-const SECTIONS: { id: Section; label: string; icon: LucideIcon; group?: string }[] = [
-  { id: 'geral', icon: Settings2, label: 'Geral e modelos', group: 'Agente' },
-  { id: 'prompt', icon: MessageSquareText, label: 'System prompt' },
-  { id: 'conduta', icon: ShieldCheck, label: 'Conduta e limites' },
-  { id: 'faq', icon: HelpCircle, label: 'FAQ' },
-  { id: 'produtos', icon: Package, label: 'Produtos' },
-  { id: 'recepcao', icon: HandMetal, label: '1. Recepção', group: 'Etapas da conversa' },
-  { id: 'perguntas', icon: ClipboardList, label: '2. Perguntas' },
-  { id: 'explicacao', icon: Lightbulb, label: '3. Explicação' },
-  { id: 'documentos', icon: FileText, label: '4. Documentos' },
-  { id: 'classificacao', icon: Tags, label: '5. Classificação' },
-  { id: 'mensagens', icon: FlagTriangleRight, label: '6. Encerramento' },
-  { id: 'followup', icon: Repeat, label: 'Follow-up (inatividade)' },
-  { id: 'crm', icon: Kanban, label: 'CRM / Kanban', group: 'Integração' },
-  { id: 'integracao', icon: Cable, label: 'WhatsApp e CRM' },
-  { id: 'publico', icon: Link2, label: 'Link público e teste', group: 'Teste' },
-  { id: 'json', icon: Braces, label: 'JSON bruto', group: 'Avançado' },
+const SECTIONS: { id: Section; label: string; group?: string }[] = [
+  { id: 'geral', label: 'Geral e modelos', group: 'Agente' },
+  { id: 'prompt', label: 'Instruções da IA' },
+  { id: 'conduta', label: 'Conduta e limites' },
+  { id: 'faq', label: 'FAQ' },
+  { id: 'produtos', label: 'Produtos' },
+  { id: 'recepcao', label: '1. Recepção', group: 'Etapas da conversa' },
+  { id: 'perguntas', label: '2. Perguntas' },
+  { id: 'explicacao', label: '3. Explicação' },
+  { id: 'documentos', label: '4. Documentos' },
+  { id: 'classificacao', label: '5. Classificação' },
+  { id: 'mensagens', label: '6. Encerramento' },
+  { id: 'followup', label: 'Follow-up (inatividade)' },
+  { id: 'crm', label: 'Etapas do CRM', group: 'Integração' },
+  { id: 'integracao', label: 'WhatsApp e CRM' },
+  { id: 'publico', label: 'Link público e teste', group: 'Teste' },
+  { id: 'json', label: 'Arquivo completo (JSON)', group: 'Avançado' },
 ];
 
 const OPERATORS: { op: RuleOperator; label: string; value: 'none' | 'number' | 'list' | 'between' }[] = [
@@ -93,10 +90,10 @@ const GOOGLE_DEFAULT = {
   responder: GEMINI_CHEAP, extractor: GEMINI_CHEAP, qualifier: GEMINI_CHEAP, vision: GEMINI_CHEAP, transcription: GEMINI_CHEAP,
 };
 const MODEL_ROLES = [
-  ['responder', 'Resposta (responder)', 'Escreve as mensagens para o lead.'],
-  ['extractor', 'Extração de dados (extractor)', 'Anota o que o lead respondeu.'],
-  ['qualifier', 'Classificação (qualifier)', 'Decide se o lead se qualifica.'],
-  ['vision', 'Leitura de foto e PDF (vision)', 'Precisa ser um modelo que lê imagem.'],
+  ['responder', 'Resposta', 'Escreve as mensagens para o lead.'],
+  ['extractor', 'Extração de dados', 'Anota o que o lead respondeu.'],
+  ['qualifier', 'Classificação', 'Decide se o lead se qualifica.'],
+  ['vision', 'Leitura de foto e PDF', 'Precisa ser um modelo que lê imagem.'],
   ['transcription', 'Transcrição de áudio', 'Vazio = Whisper no Together.'],
 ] as const;
 
@@ -371,6 +368,11 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
   );
 
   useEffect(() => {
+    unsaved.current = dirty;
+    return () => { unsaved.current = false; };
+  }, [dirty]);
+
+  useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
@@ -426,24 +428,20 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
 
   return (
     <div className="editor">
-      <aside className="card editor-nav">
-        <div className="editor-title">
-          <strong>{a.name || k.name}</strong>
-          <small title={loaded.kitPath}>{loaded.kitPath.split(/[\\/]/).slice(-2).join('/')}</small>
-        </div>
+      <aside className="editor-nav">
         {SECTIONS.map((s) => (
           <div key={s.id} className="nav-entry">
             {s.group && <div className="nav-group">{s.group}</div>}
-            <button className={section === s.id ? 'on' : ''} onClick={() => setSection(s.id)}><s.icon size={16} strokeWidth={1.9} />{s.id === 'integracao' ? (a.integration?.channel === 'sendgreen' ? 'Sendgreen' : 'Fale Fácil + Bitrix') : s.label}</button>
+            <button className={section === s.id ? 'on' : ''} aria-current={section === s.id ? 'true' : undefined} onClick={() => setSection(s.id)}>{s.id === 'integracao' ? (a.integration?.channel === 'sendgreen' ? 'Sendgreen' : 'Fale Fácil + Bitrix') : s.label}</button>
           </div>
         ))}
         {admin && missingAiKeys(a, loaded.aiKeys).map((k) => <div key={k} className="warn">{k} não definida no servidor. As funções da IA que usam esse provedor não vão responder.</div>)}
       </aside>
 
       <TemplatesCtx.Provider value={a.templates ?? []}>
-      <section className="card editor-main">
+      <section className="editor-main">
         <div className="editor-bar">
-          <span>{dirty ? '● Alterações não salvas' : 'Tudo salvo'}</span>
+          <span>{dirty ? 'Alterações não salvas' : 'Tudo salvo'}</span>
           {msg && <span className={msg.ok ? 'ok' : 'err'}>{msg.text}</span>}
           <div className="spacer" />
           <button className="btn" disabled={!dirty || saving} onClick={discard}>Descartar</button>
@@ -456,14 +454,14 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
               <h2>Geral</h2>
               <div className="grid2">
                 <Text label="Nome do agente" value={a.name} onChange={(v) => setAgent({ name: v })} />
-                <Text label="Nome do kit" value={k.name} onChange={(v) => setKitInfo({ name: v })} />
+                <Text label="Empresa ou projeto" value={k.name} onChange={(v) => setKitInfo({ name: v })} />
                 <Text label="Segmento" value={k.category} placeholder="Ex: previdenciário, odontologia, imobiliária" onChange={(v) => setKitInfo({ category: v || undefined })} />
               </div>
               <label className="f-check">
                 <input type="checkbox" checked={!!kit.template} onChange={(e) => setKit({ ...kit, template: e.target.checked })} />
-                Template: aparece primeiro como base ao criar agentes novos (dá para copiar só algumas partes do fluxo)
+                Usar como modelo para criar outros agentes
               </label>
-              <Area label="Informações da empresa (company_info)" rows={10} value={k.company_info} onChange={(v) => setKitInfo({ company_info: v })} hint="Vai no prompt do responder. Honorários, prazos, prova social etc." />
+              <Area label="Informações da empresa" rows={10} value={k.company_info} onChange={(v) => setKitInfo({ company_info: v })} hint="A IA consulta isto para responder. Honorários, prazos, prova social etc." />
               {admin && <><h2>Modelos</h2>
               <ProviderForAll provider={a.provider} model={a.model} models={a.models} keys={loaded.aiKeys} onChange={setAgent} />
               <p className="muted">Se quiser misturar, troque só a função desejada. Depois de salvar, confira em Integração → Status da IA se todos respondem.</p>
@@ -477,8 +475,8 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
               </div></>}
               <h2>Limites</h2>
               <div className="grid3">
-                <Num label="Máx. turnos" value={a.max_turns} onChange={(v) => setAgent({ max_turns: v ?? 20 })} hint="Passou disso → handoff" />
-                <Num label="Debounce (s)" value={a.debounce_seconds} onChange={(v) => setAgent({ debounce_seconds: v ?? 8 })} hint="Simulador usa 1,5s fixo" />
+                <Num label="Máximo de turnos" value={a.max_turns} onChange={(v) => setAgent({ max_turns: v ?? 20 })} hint="Passou disso, vai para a equipe" />
+                <Num label="Espera antes de responder (s)" value={a.debounce_seconds} onChange={(v) => setAgent({ debounce_seconds: v ?? 8 })} hint="Junta mensagens seguidas do lead. No simulador é sempre 1,5s" />
               </div>
               <h2>Ritmo das mensagens</h2>
               <p className="muted">A IA quebra a resposta em até 3 balões. Antes de cada um aparece "digitando…" por um tempo proporcional ao texto. Se o lead escrever no meio, os balões restantes são descartados e a IA responde de novo.</p>
@@ -494,7 +492,7 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
                 );
               })()}
               <Area
-                label="Palavras-chave de handoff (uma por linha)"
+                label="Palavras que chamam a equipe (uma por linha)"
                 rows={6}
                 value={a.handoff_keywords.join('\n')}
                 onChange={(v) => setAgent({ handoff_keywords: v.split('\n').map((s) => s.trim()).filter(Boolean) })}
@@ -543,10 +541,8 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
 
           {section === 'prompt' && (
             <>
-              <h2>System prompt do responder</h2>
-              <p className="muted">
-                Salvo no MongoDB, junto com o kit (coleção <code>kits</code>).
-              </p>
+              <h2>Instruções da IA</h2>
+              <p className="muted">Quem a IA é, como fala e o que pode ou não dizer.</p>
               <textarea className="mono prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} spellCheck={false} />
             </>
           )}
@@ -632,8 +628,8 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
             <>
               <h2>Encerramento</h2>
               <p className="muted">Mensagens fixas de saída. A saudação e o "vou te fazer perguntas" agora ficam em <strong>1. Recepção</strong>.</p>
-              <Area label="Mensagem de handoff" value={a.handoff_message} onChange={(v) => setAgent({ handoff_message: v })} hint="Roteiro concluído. Use {atendente} para o nome do humano." />
-              <Area label="Mensagem de handoff sem concluir o roteiro" value={a.handoff_message_early} onChange={(v) => setAgent({ handoff_message_early: v || null })} hint="Pediu atendente, reclamação, currículo etc. Vazio = a mensagem de cima." />
+              <Area label="Mensagem ao passar para a equipe" value={a.handoff_message} onChange={(v) => setAgent({ handoff_message: v })} hint="Roteiro concluído. Use {atendente} para o nome do humano." />
+              <Area label="Mensagem ao passar para a equipe sem concluir o roteiro" value={a.handoff_message_early} onChange={(v) => setAgent({ handoff_message_early: v || null })} hint="Pediu atendente, reclamação, currículo etc. Vazio = a mensagem de cima." />
               <Area label="Mensagem de desqualificação (padrão)" value={a.disqualify_message} onChange={(v) => setAgent({ disqualify_message: v || null })} hint="Cada rótulo de classificação pode sobrescrever." />
               <label className="f">
                 <span>Quando a IA der erro (API fora, resposta vazia)</span>
@@ -671,7 +667,7 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
                     return (
                       <>
                         <Text label="Chave" value={f.key} onChange={(v) => upd({ key: v.replace(/\s+/g, '_') })} hint="Nome interno, usado nas regras." />
-                        <Area label="Descrição para o extractor" rows={2} value={f.label} onChange={(v) => upd({ label: v })} />
+                        <Area label="O que a IA deve anotar aqui" rows={2} value={f.label} onChange={(v) => upd({ label: v })} />
                         <Area label="Pergunta (lead frio)" rows={2} value={f.question} onChange={(v) => upd({ question: v })} />
                         <Text
                           label="Pergunta como pedaço de frase"
@@ -863,7 +859,7 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
           {section === 'classificacao' && (
             <>
               <h2>Rótulos de classificação</h2>
-              <p className="muted">Avaliados em ordem. Se um rótulo tem regras e todas batem, classifica em código, sem LLM. Senão o qualifier (LLM) decide pela descrição.</p>
+              <p className="muted">Avaliados em ordem. Se um rótulo tem regras e todas batem, o lead é classificado direto pela regra. Senão a IA decide pela descrição.</p>
               {a.classification_labels.map((l, i) => (
                 <Card
                   key={i}
@@ -878,12 +874,12 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
                     <label className="f">
                       <span>Resultado</span>
                       <select value={l.outcome} onChange={(e) => setLabel(i, { outcome: e.target.value as ClassificationLabel['outcome'] })}>
-                        <option value="qualify">qualifica → handoff</option>
-                        <option value="disqualify">desqualifica → perdido</option>
+                        <option value="qualify">Qualifica e passa para a equipe</option>
+                        <option value="disqualify">Desqualifica (perdido)</option>
                       </select>
                     </label>
                   </div>
-                  <Area label="Descrição (o qualifier lê isto)" rows={2} value={l.description} onChange={(v) => setLabel(i, { description: v })} />
+                  <Area label="Descrição (a IA usa para classificar)" rows={2} value={l.description} onChange={(v) => setLabel(i, { description: v })} />
                   {l.outcome === 'disqualify' && (
                     <Area label="Mensagem de desqualificação" rows={3} value={l.disqualify_message} onChange={(v) => setLabel(i, { disqualify_message: v || null })} />
                   )}
@@ -1094,8 +1090,8 @@ export default function AgentEditor({ agentKey, onSaved }: { agentKey: string; o
 
           {section === 'json' && (
             <>
-              <h2>kit.json bruto</h2>
-              <p className="muted">Para campos sem editor (media_library, vision_context…). Salvar aqui usa o texto abaixo. O system prompt continua vindo da aba própria.</p>
+              <h2>Arquivo completo (JSON)</h2>
+              <p className="muted">Para campos sem editor (media_library, vision_context…). Salvar aqui usa o texto abaixo. As instruções da IA continuam na aba própria.</p>
               {jsonError && <div className="err">JSON inválido: {jsonError}</div>}
               <textarea
                 className="mono prompt"

@@ -438,14 +438,22 @@ export interface PublicAgent {
 export interface PublicLink { enabled: boolean; token: string | null }
 export const publicLinkUrl = (token: string) => `${location.origin}/t/${token}`;
 
+export interface AgentActivity {
+  /** Últimos 7 dias; o último item é hoje. */
+  days: { date: string; count: number }[];
+  lastAt: string | null;
+  failuresToday: number;
+}
 export interface AgentSummary {
   key: string;
   name: string;
   kitName: string;
   category: string | null;
   template: boolean;
-  /** Primeira mensagem de texto que o agente manda (prévia no card). */
-  greeting: string | null;
+  /** Por onde atende clientes reais. null = integração desligada (só teste). */
+  live: 'sendgreen' | 'bitrix' | null;
+  /** Movimento das conversas reais (só admin; null para editor). */
+  activity: AgentActivity | null;
   publicLink: PublicLink;
   updatedAt: string;
 }

@@ -1,16 +1,29 @@
-// Aba Relatório: desempenho da IA (funil, follow-up, leads entregues) e custos.
-import { useState } from 'react';
+// Relatório: desempenho da IA (funil, follow-up, leads entregues) e gastos. A aba fica no endereço (#relatorio/gastos).
+import { useEffect, useState } from 'react';
 import CostReport from './CostReport';
 import PerformanceReport from './PerformanceReport';
+import { PageHead } from './ui';
+
+type View = 'performance' | 'cost';
+const fromHash = (): View => (location.hash === '#relatorio/gastos' ? 'cost' : 'performance');
 
 export default function Reports({ agentKey }: { agentKey: string }) {
-  const [view, setView] = useState<'performance' | 'cost'>('performance');
+  const [view, setView] = useState<View>(fromHash);
+  useEffect(() => {
+    const onHash = () => setView(fromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const tab = (v: View, href: string, label: string) => (
+    <a href={href} className={view === v ? 'on' : ''} aria-current={view === v ? 'page' : undefined}>{label}</a>
+  );
   return (
     <>
-      <div className="seg rep-tabs no-print">
-        <button type="button" className={view === 'performance' ? 'on' : ''} onClick={() => setView('performance')}>Desempenho</button>
-        <button type="button" className={view === 'cost' ? 'on' : ''} onClick={() => setView('cost')}>Custos</button>
-      </div>
+      <PageHead title="Relatório" />
+      <nav className="tabs no-print" aria-label="Relatórios">
+        {tab('performance', '#relatorio', 'Desempenho')}
+        {tab('cost', '#relatorio/gastos', 'Gastos')}
+      </nav>
       {view === 'performance' ? <PerformanceReport agentKey={agentKey} /> : <CostReport agentKey={agentKey} />}
     </>
   );

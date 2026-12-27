@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Activity, AlertCircle, CheckCircle2, Circle, ClipboardList, Cpu, FileCheck2, FileClock, FileText, Plus, Repeat, RotateCcw, Users, Zap,
+  AlertCircle, CheckCircle2, Circle, FileCheck2, FileClock, FileText, Plus, RotateCcw, Users, Zap,
 } from 'lucide-react';
 import CostPanel, { brl, usd } from './CostPanel';
 import { api, type PendingStatus, type RequiredDocument, type CrmConfig, type RequiredField, type Session, } from './api';
 import Phone, { COLD_LEAD_DRAFT } from './Phone';
 import type { TestLead } from './api';
 import { useIsAdmin } from './user';
-import { agentVars } from './agentLook';
+import { humanKey } from './agentLook';
 
 const STATUS_LABEL: Record<string, { text: string; tone: string }> = {
   active: { text: 'Em atendimento', tone: 'success' },
@@ -41,9 +41,13 @@ const isReleased = (item: PendItem | undefined, p: { status: PendingStatus; coun
 
 const Q_LABEL: Record<QState, { text: string; tone: string }> = {
   missing: { text: 'falta', tone: 'neutral' },
-  to_confirm: { text: 'do form · a confirmar', tone: 'warning' },
+  to_confirm: { text: 'a confirmar', tone: 'warning' },
   confirmed: { text: 'confirmado', tone: 'success' },
   collected: { text: 'coletado', tone: 'success' },
+};
+
+const STEP_LABEL: Record<string, string> = {
+  responder: 'Resposta', extractor: 'Extração de dados', qualifier: 'Classificação', vision: 'Leitura de arquivo',
 };
 
 /** Lê "chave: valor" por linha. */
@@ -201,12 +205,11 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
 
   return (
     <div className="sim">
-      <div className="card sim-stage" style={agentVars(agentKey)}>
+      <div className="sim-stage">
         <Phone
           key={session?.id}
           draft={untouched && !hasForm ? testLead?.cold_message || COLD_LEAD_DRAFT : ''}
           startButton={untouched && hasForm ? { label: kicking ? 'Iniciando…' : 'Iniciar', disabled: kicking, onClick: kick } : null}
-          agentKey={agentKey}
           contactName={agentName}
           messages={session?.messages ?? []}
           typing={session?.typing || false}
@@ -220,28 +223,27 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
       </div>
 
       <div className="sim-side">
-        <div className="stats">
-          <div className="stat">
-            <span className="stat-icon"><Activity size={18} strokeWidth={1.8} /></span>
-            <span className={`badge ${status.tone}`}>{status.text}</span>
-            <small>{st?.classification ? `Classificação: ${st.classification}` : isFormLead ? 'Lead de formulário' : 'Lead frio'}</small>
+        <dl className="readout">
+          <div>
+            <dt>Situação</dt>
+            <dd><span className={`badge ${status.tone}`}>{status.text}</span></dd>
+            <dd className="sub">{st?.classification ? humanKey(st.classification) : isFormLead ? 'Lead de formulário' : 'Lead frio'}</dd>
           </div>
-          <div className="stat">
-            <span className="stat-icon"><Repeat size={18} strokeWidth={1.8} /></span>
-            <strong>{String(st?.turnsCount ?? 0)}</strong>
-            <small>Turnos</small>
+          <div>
+            <dt>Roteiro</dt>
+            <dd>{done} de {total}</dd>
+            <dd className="sub">{qDone} perguntas{docs.length ? `, ${dDone} documentos` : ''}</dd>
           </div>
-          <div className="stat">
-            <span className="stat-icon"><ClipboardList size={18} strokeWidth={1.8} /></span>
-            <strong>{done}<span className="of">/{total}</span></strong>
-            <small>Roteiro ({qDone}/{fields.length} perguntas · {dDone}/{docs.length} docs)</small>
+          <div>
+            <dt>Turnos</dt>
+            <dd>{st?.turnsCount ?? 0}</dd>
           </div>
-          {admin && <div className="stat">
-            <span className="stat-icon"><Cpu size={18} strokeWidth={1.8} /></span>
-            <strong className="stat-money">{brl(session?.cost?.totals.brl ?? 0)}</strong>
-            <small>Custo · {usd(session?.cost?.totals.usd ?? 0)} · {session?.cost?.items.length ?? 0} chamadas</small>
+          {admin && <div>
+            <dt>Custo</dt>
+            <dd title={usd(session?.cost?.totals.usd ?? 0)}>{brl(session?.cost?.totals.brl ?? 0)}</dd>
+            <dd className="sub">{session?.cost?.items.length ?? 0} chamadas de IA</dd>
           </div>}
-        </div>
+        </dl>
 
         {crmCfg && <KanbanCard cfg={crmCfg} crm={session?.crm} />}
 
@@ -256,10 +258,10 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
           </div>
           <div className="seg">
             <button className={leadKind === 'formulario' ? 'on' : ''} onClick={() => setLeadKind('formulario')}>
-              <Zap size={16} /> Formulário (Meta/LP)
+              <Zap size={16} /> Veio do formulário
             </button>
             <button className={leadKind === 'frio' ? 'on' : ''} onClick={() => setLeadKind('frio')}>
-              <Users size={16} /> Frio (volume)
+              <Users size={16} /> Chegou sem dados
             </button>
           </div>
           <p className="seg-hint">
@@ -287,7 +289,7 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
               <div className="form-grid">
                 {fields.map((f) => (
                   <label key={f.key} className="f">
-                    <span><code>{f.key}</code></span>
+                    <span title={f.key}>{humanKey(f.key)}</span>
                     <input
                       value={form[f.key] ?? ''}
                       placeholder={f.label.length > 60 ? f.label.slice(0, 57) + '…' : f.label}
@@ -313,9 +315,7 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
           <div className="card-head">
             <div>
               <h2>Roteiro</h2>
-              <p>Perguntas (texto) e documentos (arquivo) separados.</p>
             </div>
-            <span className="badge neutral">{done} de {total}</span>
           </div>
           <div className="progress"><span style={{ width: `${total ? (done / total) * 100 : 0}%` }} /></div>
 
@@ -330,7 +330,7 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
                   {s === 'missing' ? <Circle size={17} /> : s === 'to_confirm' ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
                   <div>
                     <span className="li-head">
-                      <code>{f.key}</code>
+                      <strong title={f.key}>{humanKey(f.key)}</strong>
                       {pend ? <PendBadge p={pend} item={f} /> : <span className={`badge ${Q_LABEL[s].tone}`}>{Q_LABEL[s].text}</span>}
                     </span>
                     {pend?.detail && <span className="via">"{pend.detail}"</span>}
@@ -352,12 +352,12 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
                   {ok ? <FileCheck2 size={17} /> : <FileClock size={17} />}
                   <div>
                     <span className="li-head">
-                      <code>{d.key}</code>
+                      <strong title={d.key}>{humanKey(d.key)}</strong>
                       {pend ? <PendBadge p={pend} item={d} /> : <span className={`badge ${ok ? 'success' : 'neutral'}`}>{ok ? 'recebido' : 'falta'}</span>}
                     </span>
                     {pend?.detail && <span className="via">"{pend.detail}"</span>}
                     <span className="value">{ok ? String(cf[d.key]) : d.label}</span>
-                    {!ok && d.validates?.length ? <span className="via">comprova: {d.validates.join(', ')}</span> : null}
+                    {!ok && d.validates?.length ? <span className="via">comprova: {d.validates.map(humanKey).join(', ')}</span> : null}
                   </div>
                 </li>
               );
@@ -372,7 +372,7 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
                 {extra.map((k) => (
                   <li key={k} className="q-collected extra">
                     <CheckCircle2 size={17} />
-                    <div><code>{k}</code><span className="value">{String(cf[k])}</span></div>
+                    <div><strong title={k}>{humanKey(k)}</strong><span className="value">{String(cf[k])}</span></div>
                   </li>
                 ))}
               </ul>
@@ -385,8 +385,8 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
         <section className="card">
           <div className="card-head">
             <div>
-              <h2>Chamadas LLM</h2>
-              <p>System prompt enviado em cada passo.</p>
+              <h2>O que a IA recebeu</h2>
+              <p>Instruções enviadas em cada passo da última resposta.</p>
             </div>
           </div>
           {session?.logs.length ? (
@@ -394,7 +394,7 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
               {session.logs.map((l, i) => (
                 <details key={i}>
                   <summary>
-                    <span className={`badge step-${l.step}`}>{l.step}</span>
+                    <span className="log-step">{STEP_LABEL[l.step] ?? l.step}</span>
                     {l.model && <span className="log-model">{l.model}</span>}
                   </summary>
                   <pre>{l.systemPrompt}</pre>
@@ -405,7 +405,7 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
         </section>
 
         <details className="card raw">
-          <summary>Estado bruto (JSON)</summary>
+          <summary>Dados técnicos da conversa</summary>
           <pre>{JSON.stringify({ state: session?.state, customFields: session?.customFields }, null, 2)}</pre>
         </details>
       </div>
@@ -418,7 +418,7 @@ function PendBadge({ p, item }: { p: { status: PendingStatus; count: number }; i
   const released = isReleased(item, p);
   return (
     <span className={`badge ${b.tone}`} title={released ? 'Não trava mais o roteiro: vai como pendência para a equipe' : `${p.count}x`}>
-      {b.text}{p.count > 1 ? ` · ${p.count}x` : ''}{released ? ' · liberado' : ''}
+      {b.text}{p.count > 1 ? ` (${p.count}x)` : ''}{released ? ', liberado' : ''}
     </span>
   );
 }
@@ -451,7 +451,7 @@ function FollowupCard({ session, onError }: { session: Session; onError: (msg: s
       <div className="card-head">
         <div>
           <h2>Follow-up</h2>
-          <p>Lead sem responder: sequência da etapa em que ela parou.</p>
+          <p>Se o lead não responder, a IA chama de novo.</p>
         </div>
       </div>
       {next ? (
@@ -476,8 +476,8 @@ function KanbanCard({ cfg, crm }: { cfg: CrmConfig; crm?: Session['crm'] }) {
     <section className="card kanban-card">
       <div className="card-head" style={{ marginBottom: 0 }}>
         <div>
-          <h2>Kanban (CRM)</h2>
-          <p>Onde o card desta lead estaria no funil.</p>
+          <h2>Etapa no CRM</h2>
+          <p>Onde o card deste lead estaria no funil.</p>
         </div>
       </div>
       <span className={`kanban-stage${stage ? '' : ' none'}`}>{stage ? stage.name : 'Ainda não movido'}</span>
@@ -498,8 +498,8 @@ function KanbanCard({ cfg, crm }: { cfg: CrmConfig; crm?: Session['crm'] }) {
           <ul className="kanban-history">
             {crm.history.map((h, i) => (
               <li key={i}>
-                {time(h.at)} ·{' '}
-                {h.stageId && <>→ <b>{cfg.stages.find((x) => x.id === h.stageId)?.name ?? h.stageId}</b></>}
+                {time(h.at)}{' '}
+                {h.stageId && <>foi para <b>{cfg.stages.find((x) => x.id === h.stageId)?.name ?? h.stageId}</b></>}
                 {h.add?.map((id) => <span key={id}> +{label(id)?.name ?? id}</span>)}
                 {h.remove?.map((id) => <span key={id}> −{label(id)?.name ?? id}</span>)}
               </li>

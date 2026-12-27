@@ -106,7 +106,7 @@ export default function CostEstimator({ agentKey }: { agentKey: string }) {
       <section className="card est-main">
         <div className="card-head">
           <div>
-            <h2>Quanto custam as conversas</h2>
+            <h2>Quanto vai custar</h2>
             <p>Com base numa conversa real medida no motor. Preços oficiais dos provedores e câmbio do dia.</p>
           </div>
           <button className="btn small" onClick={load} disabled={loading}><RefreshCw size={14} /> Atualizar preços</button>
@@ -152,11 +152,16 @@ export default function CostEstimator({ agentKey }: { agentKey: string }) {
           <small>Cobre conversas mais longas (o histórico cresce a cada turno), respostas refeitas quando o lead interrompe e variação dos tokens de raciocínio.</small>
         </div>
 
+        {missing.length > 0 && (
+          <div className="alert warning" role="alert">
+            <strong>O valor real é maior que este.</strong> Falta o preço de {missing.join(', ')} na tabela, então essa parte entra como R$ 0.
+          </div>
+        )}
         <div className="est-result">
           <div>
             <span className="est-label">Custo total{margin ? ` (com +${margin}%)` : ''}</span>
             <strong>{brl(calc.totalBrl)}</strong>
-            <span className="est-usd">{usd(calc.totalUsd)}{margin ? ` · sem margem ${brl(calc.baseUsd * conversas * calc.rate)}` : ''}</span>
+            <span className="est-usd">{usd(calc.totalUsd)}{margin ? `, sem margem ${brl(calc.baseUsd * conversas * calc.rate)}` : ''}</span>
           </div>
           <div>
             <span className="est-label">Por conversa</span>
@@ -164,8 +169,7 @@ export default function CostEstimator({ agentKey }: { agentKey: string }) {
             <span className="est-usd">{usd(calc.perConvUsd)}</span>
           </div>
         </div>
-        <div className="est-fx">US$ 1 = R$ {calc.rate.toLocaleString('pt-BR', { minimumFractionDigits: 4 })} · {base.fx.source}</div>
-        {missing.length > 0 && <div className="cost-warn">Sem preço na tabela para: {missing.join(', ')} (contado como R$ 0).</div>}
+        <div className="est-fx">US$ 1 = R$ {calc.rate.toLocaleString('pt-BR', { minimumFractionDigits: 4 })} ({base.fx.source})</div>
       </section>
 
       <section className="card">
@@ -180,7 +184,7 @@ export default function CostEstimator({ agentKey }: { agentKey: string }) {
           <tbody>
             {calc.byProfile.map((p) => (
               <tr key={p.id} className={profile === p.id ? 'est-row-on' : ''}>
-                <td>{p.label}<span className="cost-model">{p.leadTurns} msgs do lead · {p.aiReplies} respostas · {p.files} arquivos{p.audioMin ? ` · ${p.audioMin} min de áudio` : ''}</span></td>
+                <td>{p.label}<span className="cost-model">{p.leadTurns} mensagens do lead, {p.aiReplies} respostas, {p.files} arquivos{p.audioMin ? `, ${p.audioMin} min de áudio` : ''}</span></td>
                 <td className="num">{brl(p.perConvBrl)}</td>
                 <td className="num">{brl(p.totalBrl)}</td>
               </tr>
@@ -225,7 +229,7 @@ export default function CostEstimator({ agentKey }: { agentKey: string }) {
         <div className="grid2">
           <label className="f"><span>Mensagens do lead (turnos)</span>
             <input type="number" min={0} value={leadTurns} onChange={(e) => custom(setLeadTurns)(Math.max(0, Number(e.target.value) || 0))} />
-            <small>Cada uma roda o extrator: {usd(calc.unit.extractor)} ({nf(base.averages.extractor.input)} tokens de entrada, {nf(base.averages.extractor.output)} de saída)</small>
+            <small>Extração de dados em cada uma: {usd(calc.unit.extractor)} ({nf(base.averages.extractor.input)} tokens de entrada, {nf(base.averages.extractor.output)} de saída)</small>
           </label>
           <label className="f"><span>Respostas da IA</span>
             <input type="number" min={0} value={aiReplies} onChange={(e) => custom(setAiReplies)(Math.max(0, Number(e.target.value) || 0))} />

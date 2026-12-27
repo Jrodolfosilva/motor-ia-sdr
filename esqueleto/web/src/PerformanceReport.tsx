@@ -57,6 +57,14 @@ export default function PerformanceReport({ agentKey }: { agentKey: string }) {
   const people = uniq(delivered.map(who));
   const stages = uniq(delivered.map((l) => l.stage ?? '—'));
 
+  // cada etapa é parte da anterior: por isso funil, e não números soltos
+  const steps = [
+    { label: 'Conversas', n: all.length, note: '' },
+    { label: 'IA atendeu', n: attended.length, note: `${pct(attended.length, all.length)} das conversas` },
+    { label: 'Pré-qualificadas', n: delivered.length, note: `${pct(delivered.length, attended.length)} das atendidas`, main: true },
+    { label: 'Convertidas', n: converted.length, note: `${pct(converted.length, delivered.length)} das pré-qualificadas` },
+  ];
+
   const print = () => {
     const title = document.title;
     document.title = `Relatorio-IA-${agentKey}-${rep?.from}_${rep?.to}`; // nome sugerido do PDF
@@ -67,12 +75,6 @@ export default function PerformanceReport({ agentKey }: { agentKey: string }) {
   return (
     <div className="perf">
       <section className="card">
-        <div className="card-head no-print">
-          <div>
-            <h2>Desempenho da IA</h2>
-            <p>O que aconteceu nas conversas dentro do período. Etapa e responsável são os de agora no CRM.</p>
-          </div>
-        </div>
         <div className="int-actions rep-period no-print">
           <select aria-label="Período" value={presetKey} onChange={(e) => {
             setPresetKey(e.target.value);
@@ -86,9 +88,9 @@ export default function PerformanceReport({ agentKey }: { agentKey: string }) {
             <option value="">Personalizado</option>
           </select>
           <input type="date" aria-label="De" value={from} max={to} onChange={(e) => { setPresetKey(''); setPeriod([e.target.value, to]); }} />
-          <span className="muted">até</span>
+          <span>até</span>
           <input type="date" aria-label="Até" value={to} min={from} onChange={(e) => { setPresetKey(''); setPeriod([from, e.target.value]); }} />
-          <button type="button" className="btn small" disabled={busy || !from || !to} onClick={() => load()}><RefreshCw size={13} /> {busy ? 'Carregando…' : 'Gerar'}</button>
+          <button type="button" className="btn small" disabled={busy || !from || !to} onClick={() => load()}><RefreshCw size={13} /> {busy ? 'Carregando…' : 'Atualizar'}</button>
           <select aria-label="Responsável" value={person} onChange={(e) => setPerson(e.target.value)}>
             <option value="">Todos os responsáveis</option>
             {uniq((rep?.leads ?? []).map(who)).map((p) => <option key={p}>{p}</option>)}
@@ -101,28 +103,43 @@ export default function PerformanceReport({ agentKey }: { agentKey: string }) {
         {rep && (
           <>
             <h2 className="print-only">Relatório de atendimento da IA</h2>
-            <p className="muted rep-sub">{dmy(rep.from)} a {dmy(rep.to)}{person && ` · ${person}`}</p>
-            <div className="log-totals">
-              <div><strong>{nf(all.length)}</strong><small>conversas com atividade</small></div>
-              <div><strong>{nf(attended.length)}</strong><small>IA atendeu · {pct(attended.length, all.length)}</small></div>
-              <div><strong>{nf(delivered.length)}</strong><small>pré-qualificadas · {pct(delivered.length, attended.length)} das atendidas</small></div>
-              <div><strong>{nf(converted.length)}</strong><small>convertidas · {pct(converted.length, delivered.length)} das pré-qualificadas</small></div>
-              <div><strong>{nf(fu)}</strong><small>follow-ups enviados · {nf(withFu.length)} conversas</small></div>
-              <div><strong>{nf(fuReplied)}</strong><small>follow-ups com resposta · {pct(fuReplied, fu)}</small></div>
-              <div><strong>{nf(recovered.length)}</strong><small>conversas recuperadas · {pct(recovered.length, withFu.length)}</small></div>
-              {askedDocs > 0
-                ? <div><strong>{nf(askedDocs)}</strong><small>IA pediu documentos · {pct(askedDocs, attended.length)}</small></div>
-                : <div><strong>{nf(count('disqualified'))}</strong><small>sem direito</small></div>}
-            </div>
+            <p className="print-only">{dmy(rep.from)} a {dmy(rep.to)}{person && `, ${person}`}</p>
+            {all.length === 0 && (
+              <div className="blank">
+                <strong>Nenhuma conversa de {dmy(rep.from)} a {dmy(rep.to)}{person && ` com ${person}`}</strong>
+                <p>Só entram conversas reais do WhatsApp, não as do simulador. Tente um período maior.</p>
+              </div>
+            )}
+            {all.length > 0 && (
+              <>
+                <ol className="funnel" aria-label="Funil do período">
+                  {steps.map((s) => (
+                    <li key={s.label} className={s.main ? 'key-step' : ''}>
+                      <span className="funnel-label">{s.label}</span>
+                      <span className="funnel-bar"><i style={{ width: `${(s.n / all.length) * 100}%` }} /></span>
+                      <strong>{nf(s.n)}</strong>
+                      <small>{s.note}</small>
+                    </li>
+                  ))}
+                </ol>
+                {fu > 0 && (
+                  <p className="rep-fu">
+                    <strong>Follow-up:</strong> {nf(fu)} {fu === 1 ? 'enviado' : 'enviados'} em {nf(withFu.length)} {withFu.length === 1 ? 'conversa' : 'conversas'}, {nf(fuReplied)} com resposta ({pct(fuReplied, fu)}).
+                    {' '}{nf(recovered.length)} {recovered.length === 1 ? 'conversa voltou' : 'conversas voltaram'} a andar ({pct(recovered.length, withFu.length)}).
+                  </p>
+                )}
+                {askedDocs > 0 && <p className="rep-fu"><strong>Documentos:</strong> a IA pediu em {nf(askedDocs)} {askedDocs === 1 ? 'conversa' : 'conversas'} ({pct(askedDocs, attended.length)} das atendidas).</p>}
 
-            <h3>Desfecho das conversas</h3>
-            <table className="cost-table">
-              <tbody>
-                {(Object.keys(OUTCOME) as PerformanceOutcome[]).filter((o) => count(o) > 0).map((o) => (
-                  <tr key={o}><td>{OUTCOME[o].label}</td><td className="num">{nf(count(o))}</td><td className="num">{pct(count(o), all.length)}</td></tr>
-                ))}
-              </tbody>
-            </table>
+                <h3>Como as conversas terminaram</h3>
+                <table className="cost-table rep-narrow">
+                  <tbody>
+                    {(Object.keys(OUTCOME) as PerformanceOutcome[]).filter((o) => count(o) > 0).map((o) => (
+                      <tr key={o}><td>{OUTCOME[o].label}</td><td className="num">{nf(count(o))}</td><td className="num">{pct(count(o), all.length)}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
 
             {delivered.length > 0 && (
               <>
@@ -150,12 +167,12 @@ export default function PerformanceReport({ agentKey }: { agentKey: string }) {
         )}
       </section>
 
-      {rep && (
+      {rep && all.length > 0 && (
         <section className="card">
           <div className="card-head">
             <div>
-              <h2>{outcome ? OUTCOME[outcome].label : 'Todas as conversas'}{stage && ` · ${stage}`} ({nf(list.length)})</h2>
-              <p className="no-print">Clique no lead para abrir o card. O PDF sai com esta lista filtrada.</p>
+              <h2>{outcome ? OUTCOME[outcome].label : 'Todas as conversas'}{stage && ` em ${stage}`} ({nf(list.length)})</h2>
+              <p className="no-print">O PDF sai com esta lista filtrada.</p>
             </div>
             <div className="int-actions no-print">
               <select aria-label="Desfecho" value={outcome} onChange={(e) => setOutcome(e.target.value as PerformanceOutcome | '')}>

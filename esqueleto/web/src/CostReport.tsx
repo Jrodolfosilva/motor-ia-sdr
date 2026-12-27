@@ -83,14 +83,8 @@ export default function CostReport({ agentKey }: { agentKey: string }) {
   return (
     <>
       <section className="card">
-        <div className="card-head">
-          <div>
-            <h2>Relatório geral</h2>
-            <p>Conversas reais (WhatsApp) iniciadas no período: custo da IA, mensagens e quantas foram qualificadas ou desqualificadas.</p>
-          </div>
-        </div>
         <div className="int-actions rep-period">
-          <select value={presetKey} onChange={(e) => { setPresetKey(e.target.value); if (e.target.value) apply(...preset(e.target.value)); }}>
+          <select aria-label="Período" value={presetKey} onChange={(e) => { setPresetKey(e.target.value); if (e.target.value) apply(...preset(e.target.value)); }}>
             <option value="today">Hoje</option>
             <option value="7">Últimos 7 dias</option>
             <option value="30">Últimos 30 dias</option>
@@ -98,19 +92,24 @@ export default function CostReport({ agentKey }: { agentKey: string }) {
             <option value="last_month">Mês passado</option>
             <option value="">Personalizado</option>
           </select>
-          <input type="date" value={from} max={to} onChange={(e) => { setPresetKey(''); setPeriod([e.target.value, to]); }} />
-          <span className="muted">até</span>
-          <input type="date" value={to} min={from} onChange={(e) => { setPresetKey(''); setPeriod([from, e.target.value]); }} />
-          <button type="button" className="btn small" disabled={busy} onClick={() => load()}><RefreshCw size={13} /> {busy ? 'Carregando…' : 'Gerar'}</button>
+          <input type="date" aria-label="De" value={from} max={to} onChange={(e) => { setPresetKey(''); setPeriod([e.target.value, to]); }} />
+          <span>até</span>
+          <input type="date" aria-label="Até" value={to} min={from} onChange={(e) => { setPresetKey(''); setPeriod([from, e.target.value]); }} />
+          <button type="button" className="btn small" disabled={busy} onClick={() => load()}><RefreshCw size={13} /> {busy ? 'Carregando…' : 'Atualizar'}</button>
           <button type="button" className="btn small" disabled={!rep?.conversations.length} onClick={download}><Download size={13} /> CSV</button>
         </div>
         {err && <p className="error">{err}</p>}
 
-        {rep && t && (
+        {rep && t && t.conversations === 0 && (
+          <div className="blank">
+            <strong>Nenhuma conversa iniciada de {dmy(rep.from)} a {dmy(rep.to)}</strong>
+            <p>Só entram conversas reais do WhatsApp, não as do simulador. Tente um período maior.</p>
+          </div>
+        )}
+        {rep && t && t.conversations > 0 && (
           <>
-            <p className="muted rep-sub">{dmy(rep.from)} a {dmy(rep.to)}</p>
             <div className="log-totals rep-kpis">
-              <div className="rep-main"><strong>{brl(t.brl)}</strong><small>custo da IA · {usd(t.usd)}</small></div>
+              <div className="rep-main"><strong>{brl(t.brl)}</strong><small>gasto com IA ({usd(t.usd)})</small></div>
               <div><strong>{nf(t.conversations)}</strong><small>conversas</small></div>
               <div><strong>{brl(t.perConversationBrl)}</strong><small>por conversa</small></div>
               <div><strong>{t.qualified ? brl(t.perQualifiedBrl) : '—'}</strong><small>por qualificada</small></div>
@@ -118,8 +117,8 @@ export default function CostReport({ agentKey }: { agentKey: string }) {
 
             <h3>Desfecho</h3>
             <div className="log-totals rep-outcomes">
-              <div className="ok"><strong>{nf(t.qualified)}</strong><small>qualificadas · {pct(t.qualified, t.conversations)}</small></div>
-              <div className="bad"><strong>{nf(t.disqualified)}</strong><small>desqualificadas · {pct(t.disqualified, t.conversations)}</small></div>
+              <div className="ok"><strong>{nf(t.qualified)}</strong><small>qualificadas ({pct(t.qualified, t.conversations)})</small></div>
+              <div className="bad"><strong>{nf(t.disqualified)}</strong><small>desqualificadas ({pct(t.disqualified, t.conversations)})</small></div>
               <div><strong>{nf(t.team)}</strong><small>passaram p/ equipe sem classificar</small></div>
               <div><strong>{nf(t.open)}</strong><small>em andamento</small></div>
               <div><strong>{nf(t.noReply)}</strong><small>sem resposta do lead</small></div>
@@ -130,7 +129,7 @@ export default function CostReport({ agentKey }: { agentKey: string }) {
               <div><strong>{nf(t.outbound)}</strong><small>enviadas (total, com template e follow-up)</small></div>
               <div><strong>{nf(t.aiReplies)}</strong><small>respostas da IA</small></div>
               <div><strong>{nf(t.inbound)}</strong><small>recebidas do lead</small></div>
-              <div><strong>{nf(t.aiActed)}</strong><small>conversas em que a IA atuou · {pct(t.aiActed, t.conversations)}</small></div>
+              <div><strong>{nf(t.aiActed)}</strong><small>conversas em que a IA atuou ({pct(t.aiActed, t.conversations)})</small></div>
             </div>
 
             {!!rep.byClassification.length && (
@@ -155,12 +154,12 @@ export default function CostReport({ agentKey }: { agentKey: string }) {
         )}
       </section>
 
-      {rep && t && (
+      {rep && t && t.conversations > 0 && (
         <section className="card">
           <div className="card-head">
             <div>
               <h2>Custo por etapa</h2>
-              <p>{nf(t.input)} tokens de entrada · {nf(t.output)} de saída{t.audioSeconds ? ` · ${(t.audioSeconds / 60).toFixed(1)} min de áudio` : ''}. US$ 1 = R$ {rep.fx.rate.toLocaleString('pt-BR', { minimumFractionDigits: 4 })} ({rep.fx.source}).</p>
+              <p>{nf(t.input)} tokens de entrada, {nf(t.output)} de saída{t.audioSeconds ? `, ${(t.audioSeconds / 60).toFixed(1)} min de áudio` : ''}. US$ 1 = R$ {rep.fx.rate.toLocaleString('pt-BR', { minimumFractionDigits: 4 })} ({rep.fx.source}).</p>
             </div>
           </div>
           {rep.byStep.length ? (
@@ -206,7 +205,7 @@ export default function CostReport({ agentKey }: { agentKey: string }) {
         </section>
       )}
 
-      {rep && (
+      {rep && t && t.conversations > 0 && (
         <section className="card">
           <div className="card-head">
             <div>
@@ -229,7 +228,7 @@ export default function CostReport({ agentKey }: { agentKey: string }) {
                       <td>
                         {c.name || '(sem nome)'}
                         <span className="cost-model">
-                          {c.phone}{c.leadId ? ' · ' : ''}
+                          {c.phone}{c.leadId ? ', ' : ''}
                           {c.leadId && (c.leadUrl ? <a href={c.leadUrl} target="_blank" rel="noreferrer">lead #{c.leadId}</a> : `lead #${c.leadId}`)}
                         </span>
                       </td>

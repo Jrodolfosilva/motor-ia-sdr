@@ -168,7 +168,6 @@ export default function EmbedSimulator({ options }: { options: EmbedOptions }) {
             key={session?.id}
             draft={untouched && !hasForm ? testLead?.cold_message || COLD_LEAD_DRAFT : ''}
             startButton={untouched && hasForm ? { label: kicking ? 'Iniciando…' : 'Iniciar', disabled: kicking, onClick: kick } : null}
-            agentKey={agentKey}
             contactName={agentName}
             messages={session?.messages ?? []}
             typing={session?.typing || false}
@@ -197,15 +196,15 @@ export default function EmbedSimulator({ options }: { options: EmbedOptions }) {
               <button className="btn small" onClick={() => api.followupNow(session.id).catch(fail)}>Simular que ele sumiu</button>
             </div>
           )}
-          <div className="embed-foot">Simulação de atendimento · as mensagens não vão para o WhatsApp</div>
+          <div className="embed-foot">As mensagens não vão para o WhatsApp</div>
         </div>
 
         <aside className="embed-panel">
           <div className="embed-agent">
-            <AgentAvatar agentKey={agentKey} name={agentName} size={44} />
+            <AgentAvatar name={agentName} size={44} />
             <div>
               <strong>{agentName}</strong>
-              <small>Atendimento com IA</small>
+              <small>Conversa de teste</small>
             </div>
           </div>
           <div className="embed-panel-head">

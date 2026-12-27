@@ -32,6 +32,7 @@ import { allowHit } from './adapters/rateLimit';
 import { agentGuard, authRouter, canAccessAgent, currentUser, isAdminUser, requireAdmin, type AuthUser } from './auth/auth';
 import { usersRouter } from './auth/users';
 import { openingTemplate, openWithTemplate } from './engine/templates';
+import { agentActivity } from './adapters/agentActivity';
 import { createRuntime } from './integrations/runtime';
 import { deleteSecrets } from './integrations/secrets';
 import { integrationOf } from './integrations/types';
@@ -146,8 +147,8 @@ const esc = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const publicPage = (title: string, body: string) => `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${esc(title)}</title>
-<style>body{margin:0;font-family:system-ui,sans-serif;background:#eef2f5;color:#13242b}main{max-width:1100px;margin:0 auto;padding:24px 16px}
-h1{font-size:22px;text-align:center;margin:8px 0 4px}p{text-align:center;color:#71717a;margin:0 0 16px}</style></head>
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#fff;color:#1d2321}main{max-width:1100px;margin:0 auto;padding:24px 16px}
+h1{font-size:22px;text-align:center;margin:8px 0 4px}p{text-align:center;color:#58625e;margin:0 0 16px}</style></head>
 <body><main>${body}</main></body></html>`;
 
 app.get('/t/:token', wrap(async (req, res) => {
@@ -214,7 +215,9 @@ async function agentPayload(key: string, user?: AuthUser | null) {
 app.get('/api/agents', wrap(async (req, res) => {
   const user = userOf(req);
   const agents = (await listKits()).filter((a) => canAccessAgent(user, a.key));
-  res.json({ agents, sections: KIT_SECTIONS.map(({ id, label }) => ({ id, label })) });
+  // números de atendimento seguem a regra do relatório: só admin
+  const activity = isAdminUser(user) ? await agentActivity(agents.map((a) => a.key)) : {};
+  res.json({ agents: agents.map((a) => ({ ...a, activity: activity[a.key] ?? null })), sections: KIT_SECTIONS.map(({ id, label }) => ({ id, label })) });
 }));
 
 /** Novo agente: em branco, ou a partir de outro (template) copiando só as partes escolhidas. */

@@ -2,6 +2,7 @@
 // Chaves ficam no servidor (fora do kit); o resto (mapas, templates) é salvo com o agente.
 import { useEffect, useState } from 'react';
 import { Copy, RefreshCw, Trash2 } from 'lucide-react';
+import { confirmDialog } from './ui';
 import {
   api, defaultIntegration, type BitrixCatalog, type CrmStage, type FieldMapping, type IntegrationConfig, type IntegrationInfo,
   type CrmLabel, type RequiredField, type WhatsAppTemplate,
@@ -214,7 +215,7 @@ export default function IntegrationEditor({ agentKey, value, templates, openingI
       )}
       <div className="int-actions">
         <button type="button" className="btn small" disabled={!!busy} onClick={() => run('test', async () => setTest(await api.testIntegration(agentKey)))}>Testar conexões</button>
-        <button type="button" className="btn small" disabled={!!busy} onClick={() => { if (confirm('Gerar URLs novas? As antigas param de funcionar.')) run('regen', async () => setInfo(await api.regenerateHooks(agentKey))); }}>
+        <button type="button" className="btn small" disabled={!!busy} onClick={async () => { if (await confirmDialog({ title: 'Gerar URLs novas?', body: 'As URLs atuais param de funcionar na hora. Você vai precisar colar as novas no Fale Fácil e no Bitrix.', action: 'Gerar URLs', danger: true })) run('regen', async () => setInfo(await api.regenerateHooks(agentKey))); }}>
           <RefreshCw size={13} /> Gerar URLs novas
         </button>
         {test && Object.entries(test).map(([k, r]) => <span key={k} className={r.ok ? 'ok' : 'err'}>{k === 'falefacil' ? 'Fale Fácil' : 'Bitrix'}: {r.ok ? '✓' : '✗'} {r.detail}</span>)}

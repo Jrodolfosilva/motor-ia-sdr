@@ -53,11 +53,11 @@ function mount() {
     if (!el.isConnected) document.body.appendChild(el);
   }
 
-  // a fonte (Manrope) vale dentro do Shadow DOM quando carregada no documento
+  // a fonte (Archivo) vale dentro do Shadow DOM quando carregada no documento
   if (!document.querySelector('link[data-hub-ia-fonts]')) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = 'https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap';
+    link.href = 'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..700&display=swap';
     link.dataset.hubIaFonts = '';
     document.head.appendChild(link);
   }

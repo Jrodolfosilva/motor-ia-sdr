@@ -21,8 +21,8 @@ export default function CostPanel({ cost }: { cost: SessionCost }) {
         <span>{usd(totals.usd)}</span>
       </div>
       <div className="cost-sub">
-        {nf(totals.input)} tokens de entrada{totals.cached ? ` (${nf(totals.cached)} em cache)` : ''} · {nf(totals.output)} de saída
-        {totals.audioSeconds ? ` · ${totals.audioSeconds.toFixed(0)}s de áudio` : ''}
+        {nf(totals.input)} tokens de entrada{totals.cached ? ` (${nf(totals.cached)} em cache)` : ''}, {nf(totals.output)} de saída
+        {totals.audioSeconds ? `, ${totals.audioSeconds.toFixed(0)}s de áudio` : ''}
       </div>
 
       {items.length ? (
@@ -54,13 +54,13 @@ export default function CostPanel({ cost }: { cost: SessionCost }) {
       <details className="cost-prices">
         <summary>Câmbio e tabela de preços</summary>
         <ul>
-          <li>US$ 1 = R$ {fx.rate.toLocaleString('pt-BR', { minimumFractionDigits: 4 })} · {fx.source}{fx.quotedAt ? ` · ${fx.quotedAt}` : ''}</li>
+          <li>US$ 1 = R$ {fx.rate.toLocaleString('pt-BR', { minimumFractionDigits: 4 })} ({fx.source}){fx.quotedAt ? `, ${fx.quotedAt}` : ''}</li>
           {prices.models.map(({ model, price }) => (
             <li key={model}>
               {model}: {price
                 ? price.per_minute
                   ? `US$ ${price.per_minute} por minuto`
-                  : `US$ ${price.input} entrada · ${price.output} saída · ${price.cached_input} cache (por 1M tokens)`
+                  : `US$ ${price.input} entrada, ${price.output} saída, ${price.cached_input} cache (por 1M tokens)`
                 : 'sem preço'}
             </li>
           ))}

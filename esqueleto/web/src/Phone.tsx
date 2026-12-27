@@ -4,7 +4,7 @@ import { AgentAvatar } from './agentLook';
 import { mediaUrl, type MediaAnalysis, type RequiredDocument, type SimMessage } from './api';
 
 /** Formatação do WhatsApp: *negrito*, _itálico_, ~riscado~. */
-export function waFormat(text: string): ReactNode[] {
+function waFormat(text: string): ReactNode[] {
   const out: ReactNode[] = [];
   const re = /([*_~])(?=\S)([^*_~\n]*?\S)\1/g;
   let last = 0;
@@ -49,7 +49,6 @@ export function VideoNote({ src }: { src: string }) {
 
 interface Props {
   /** Define a cor e o ícone do agente no celular. */
-  agentKey: string;
   contactName: string;
   messages: SimMessage[];
   /** false | 'typing' ("digitando…") | 'recording' ("gravando áudio…"). */
@@ -196,7 +195,7 @@ function AnalysisLine({ m }: { m: SimMessage }) {
 /** Mensagem padrão do lead frio quando o agente não define `test_lead.cold_message`. */
 export const COLD_LEAD_DRAFT = 'Olá, gostaria de mais informações';
 
-export default function Phone({ agentKey, contactName, messages, typing, closed, documents, onSend, onSendFile, onSendAudio, draft, startButton }: Props) {
+export default function Phone({ contactName, messages, typing, closed, documents, onSend, onSendFile, onSendAudio, draft, startButton }: Props) {
   const [text, setText] = useState(draft ?? '');
   useEffect(() => { setText(draft ?? ''); }, [draft]);
   const [picked, setPicked] = useState<File | null>(null);
@@ -252,7 +251,7 @@ export default function Phone({ agentKey, contactName, messages, typing, closed,
 
         <header className="wa-head">
           <ChevronLeft className="wa-back" size={22} />
-          <AgentAvatar agentKey={agentKey} name={contactName} size={36} />
+          <AgentAvatar name={contactName} size={36} />
           <div className="wa-contact">
             <strong>{contactName}</strong>
             <small>{typing === 'recording' ? 'gravando áudio…' : typing ? 'digitando…' : 'online'}</small>
@@ -261,10 +260,10 @@ export default function Phone({ agentKey, contactName, messages, typing, closed,
         </header>
 
         <div className="wa-body">
-          <div className="wa-crypto">🧪 Simulador. Nada aqui é enviado ao WhatsApp.</div>
+          <div className="wa-crypto">Simulador. Nada aqui é enviado ao WhatsApp.</div>
           {messages.length === 0 && !typing && (
             <div className="wa-intro">
-              <AgentAvatar agentKey={agentKey} name={contactName} size={64} />
+              <AgentAvatar name={contactName} size={64} />
               <strong>{contactName}</strong>
               <span>{startButton ? 'Toque em iniciar para receber a primeira mensagem.' : 'Mande uma mensagem como se você fosse o cliente.'}</span>
             </div>
@@ -342,7 +341,7 @@ export default function Phone({ agentKey, contactName, messages, typing, closed,
         )}
 
         {(mic.error || fileError) && (
-          <div className="wa-mic-error" onClick={() => { mic.clearError(); setFileError(null); }}>{mic.error ?? fileError}</div>
+          <button type="button" className="wa-mic-error" title="Fechar aviso" onClick={() => { mic.clearError(); setFileError(null); }}>{mic.error ?? fileError}</button>
         )}
 
         {startButton ? (
