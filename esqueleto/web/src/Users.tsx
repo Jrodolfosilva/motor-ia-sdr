@@ -6,6 +6,7 @@ import { api, type AgentSummary, type PanelUser, type UserRole } from './api';
 import { useUser } from './user';
 import { PageHead, confirmDialog } from './ui';
 import { ago } from './Agents';
+import { AgentAvatar } from './agentLook';
 
 const ROLE_HINT: Record<UserRole, string> = {
   admin: 'Acesso total: todos os agentes, custos, modelos de IA e usuários.',
@@ -99,7 +100,7 @@ export default function Users() {
 
   return (
     <>
-      <PageHead title="Usuários">
+      <PageHead title="Usuários" sub="Quem entra no painel e quais agentes cada pessoa pode configurar.">
         {!creating && <button className="btn primary" onClick={() => setCreating(true)}><Plus size={16} /> Novo usuário</button>}
       </PageHead>
       {error && <div className="alert danger">{error}</div>}
@@ -141,6 +142,7 @@ export default function Users() {
         </section>
       )}
 
+      <section className="card">
       <table className="roster users">
         <thead><tr><th>Pessoa</th><th>Perfil</th><th>Agentes</th><th>Último acesso</th><th><span className="sr-only">Ações</span></th></tr></thead>
         <tbody>
@@ -149,9 +151,14 @@ export default function Users() {
             return (
               <tr key={u.id} className={u.active ? '' : 'inactive'}>
                 <td className="r-name">
-                  <strong>{u.name}{self ? ' (você)' : ''}</strong>
-                  <small>{u.email}</small>
-                  {!u.active && <small className="r-fail">Acesso desativado</small>}
+                  <span className="r-id">
+                    <AgentAvatar name={u.name} />
+                    <span>
+                      <strong>{u.name}{self ? ' (você)' : ''}</strong>
+                      <small>{u.email}</small>
+                      {!u.active && <small className="r-fail">Acesso desativado</small>}
+                    </span>
+                  </span>
                 </td>
                 <td data-label="Perfil">
                   <select aria-label={`Perfil de ${u.name}`} value={u.role} disabled={self || busy} onChange={(e) => {
@@ -194,6 +201,7 @@ export default function Users() {
           })}
         </tbody>
       </table>
+      </section>
     </>
   );
 }

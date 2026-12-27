@@ -147,8 +147,8 @@ const esc = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const publicPage = (title: string, body: string) => `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${esc(title)}</title>
-<style>body{margin:0;font-family:system-ui,sans-serif;background:#fff;color:#1d2321}main{max-width:1100px;margin:0 auto;padding:24px 16px}
-h1{font-size:22px;text-align:center;margin:8px 0 4px}p{text-align:center;color:#58625e;margin:0 0 16px}</style></head>
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#f1f4f6;color:#14202b}main{max-width:1100px;margin:0 auto;padding:24px 16px}
+h1{font-size:22px;text-align:center;margin:8px 0 4px}p{text-align:center;color:#526070;margin:0 0 16px}</style></head>
 <body><main>${body}</main></body></html>`;
 
 app.get('/t/:token', wrap(async (req, res) => {

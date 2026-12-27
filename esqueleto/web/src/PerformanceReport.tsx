@@ -1,8 +1,9 @@
 // Desempenho da IA no período: quantas atendeu, quantas passou para a equipe e onde cada lead está hoje no CRM.
 // "Salvar PDF" usa a impressão do navegador (o CSS de impressão esconde menu e filtros).
 import { useEffect, useMemo, useState } from 'react';
-import { Printer, RefreshCw } from 'lucide-react';
+import { FileText, MessageCircle, Printer, RefreshCw, Repeat2, UserCheck } from 'lucide-react';
 import { api, type PerformanceLead, type PerformanceOutcome, type PerformanceReport as Report } from './api';
+import { Stat } from './ui';
 import { dmy, fmt, nf, pct, preset } from './CostReport';
 
 const OUTCOME: Record<PerformanceOutcome, { label: string; cls: string }> = {
@@ -74,7 +75,6 @@ export default function PerformanceReport({ agentKey }: { agentKey: string }) {
 
   return (
     <div className="perf">
-      <section className="card">
         <div className="int-actions rep-period no-print">
           <select aria-label="Período" value={presetKey} onChange={(e) => {
             setPresetKey(e.target.value);
@@ -105,45 +105,53 @@ export default function PerformanceReport({ agentKey }: { agentKey: string }) {
             <h2 className="print-only">Relatório de atendimento da IA</h2>
             <p className="print-only">{dmy(rep.from)} a {dmy(rep.to)}{person && `, ${person}`}</p>
             {all.length === 0 && (
-              <div className="blank">
-                <strong>Nenhuma conversa de {dmy(rep.from)} a {dmy(rep.to)}{person && ` com ${person}`}</strong>
-                <p>Só entram conversas reais do WhatsApp, não as do simulador. Tente um período maior.</p>
-              </div>
+              <section className="card">
+                <div className="blank">
+                  <strong>Nenhuma conversa de {dmy(rep.from)} a {dmy(rep.to)}{person && ` com ${person}`}</strong>
+                  <p>Só entram conversas reais do WhatsApp, não as do simulador. Tente um período maior.</p>
+                </div>
+              </section>
             )}
             {all.length > 0 && (
               <>
-                <ol className="funnel" aria-label="Funil do período">
-                  {steps.map((s) => (
-                    <li key={s.label} className={s.main ? 'key-step' : ''}>
-                      <span className="funnel-label">{s.label}</span>
-                      <span className="funnel-bar"><i style={{ width: `${(s.n / all.length) * 100}%` }} /></span>
-                      <strong>{nf(s.n)}</strong>
-                      <small>{s.note}</small>
-                    </li>
-                  ))}
-                </ol>
-                {fu > 0 && (
-                  <p className="rep-fu">
-                    <strong>Follow-up:</strong> {nf(fu)} {fu === 1 ? 'enviado' : 'enviados'} em {nf(withFu.length)} {withFu.length === 1 ? 'conversa' : 'conversas'}, {nf(fuReplied)} com resposta ({pct(fuReplied, fu)}).
-                    {' '}{nf(recovered.length)} {recovered.length === 1 ? 'conversa voltou' : 'conversas voltaram'} a andar ({pct(recovered.length, withFu.length)}).
-                  </p>
-                )}
-                {askedDocs > 0 && <p className="rep-fu"><strong>Documentos:</strong> a IA pediu em {nf(askedDocs)} {askedDocs === 1 ? 'conversa' : 'conversas'} ({pct(askedDocs, attended.length)} das atendidas).</p>}
-
-                <h3>Como as conversas terminaram</h3>
-                <table className="cost-table rep-narrow">
-                  <tbody>
-                    {(Object.keys(OUTCOME) as PerformanceOutcome[]).filter((o) => count(o) > 0).map((o) => (
-                      <tr key={o}><td>{OUTCOME[o].label}</td><td className="num">{nf(count(o))}</td><td className="num">{pct(count(o), all.length)}</td></tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div className="stats">
+                  <Stat icon={MessageCircle} label="Conversas" value={nf(all.length)} note={`IA atendeu ${nf(attended.length)} (${pct(attended.length, all.length)})`} />
+                  <Stat icon={Repeat2} label="Follow-ups enviados" value={nf(fu)} note={fu > 0 ? `${nf(fuReplied)} com resposta (${pct(fuReplied, fu)}), ${nf(recovered.length)} de ${nf(withFu.length)} conversas voltaram a andar` : 'Nenhum no período'} />
+                  <Stat icon={FileText} label="Pediu documentos" value={nf(askedDocs)} note={`${pct(askedDocs, attended.length)} das atendidas`} />
+                  <Stat mint icon={UserCheck} label="Pré-qualificadas" value={nf(delivered.length)} note={`${pct(delivered.length, attended.length)} das atendidas`} />
+                </div>
+                <div className="duo">
+                  <section className="card">
+                    <div className="card-head"><div><h2>Funil do período</h2><p>Quantas conversas chegaram a cada etapa</p></div></div>
+                    <ol className="funnel">
+                      {steps.map((s) => (
+                        <li key={s.label} className={s.main ? 'key-step' : ''}>
+                          <span className="funnel-label">{s.label}</span>
+                          <span><strong>{nf(s.n)}</strong>{s.note && <small> ({s.note})</small>}</span>
+                          <span className="funnel-bar"><i style={{ width: `${(s.n / all.length) * 100}%` }} /></span>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                  <section className="card">
+                    <div className="card-head"><div><h2>Como as conversas terminaram</h2><p>Parte de todas as conversas do período</p></div></div>
+                    <ul className="outcomes">
+                      {(Object.keys(OUTCOME) as PerformanceOutcome[]).filter((o) => count(o) > 0).map((o) => (
+                        <li key={o} className={OUTCOME[o].cls && `is-${OUTCOME[o].cls}`}>
+                          <span>{OUTCOME[o].label}</span>
+                          <span><strong>{nf(count(o))}</strong> <small>({pct(count(o), all.length)})</small></span>
+                          <span className="funnel-bar"><i style={{ width: `${(count(o) / all.length) * 100}%` }} /></span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                </div>
               </>
             )}
 
             {delivered.length > 0 && (
-              <>
-                <h3>Pré-qualificadas: onde estão hoje</h3>
+              <section className="card">
+                <div className="card-head"><div><h2>Pré-qualificadas: onde estão hoje</h2><p>Etapa atual no CRM, por responsável</p></div></div>
                 <div className="rep-scroll">
                   <table className="cost-table">
                     <thead><tr><th>Responsável</th>{stages.map((s) => <th key={s} className="num">{s}</th>)}<th className="num">Total</th></tr></thead>
@@ -161,11 +169,10 @@ export default function PerformanceReport({ agentKey }: { agentKey: string }) {
                     </tfoot>
                   </table>
                 </div>
-              </>
+              </section>
             )}
           </>
         )}
-      </section>
 
       {rep && all.length > 0 && (
         <section className="card">

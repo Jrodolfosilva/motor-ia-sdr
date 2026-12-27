@@ -1,11 +1,11 @@
 // Lista de agentes: quem está atendendo, quanto e desde quando.
 // Criar: em branco ou a partir de outro agente, escolhendo quais partes do fluxo copiar.
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, MoreHorizontal, Plus } from 'lucide-react';
+import { AlertTriangle, Bot, CalendarDays, Check, Copy, MessageCircle, MoreHorizontal, Plus, Search } from 'lucide-react';
 import { api, publicLinkUrl, type AgentActivity, type AgentSummary, type KitSection, type PublicLink } from './api';
 import { useIsAdmin } from './user';
-import { categoryLabel } from './agentLook';
-import { PageHead, confirmDialog } from './ui';
+import { AgentAvatar, categoryLabel } from './agentLook';
+import { PageHead, Stat, confirmDialog } from './ui';
 
 const CHANNEL = { sendgreen: 'pelo Sendgreen', bitrix: 'pelo Bitrix' } as const;
 
@@ -75,6 +75,8 @@ export default function Agents({ onOpen, onChanged }: {
   const [sections, setSections] = useState<KitSection[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [query, setQuery] = useState('');
+  const [show, setShow] = useState<'' | 'on' | 'off' | 'model'>('');
   const admin = useIsAdmin();
 
   const load = () =>
@@ -101,12 +103,16 @@ export default function Agents({ onOpen, onChanged }: {
 
   // com falha hoje, atendendo, desligado, modelo
   const rank = (a: AgentSummary) => (a.activity?.failuresToday ? 0 : a.live ? 1 : a.template ? 3 : 2);
-  const sorted = [...agents].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'pt-BR'));
+  const plain = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const kind = (a: AgentSummary) => (a.live ? 'on' : a.template ? 'model' : 'off');
+  const sorted = agents
+    .filter((a) => (!show || kind(a) === show) && plain(`${a.name} ${categoryLabel(a.category) ?? ''}`).includes(plain(query.trim())))
+    .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'pt-BR'));
   const live = agents.filter((a) => a.live).length;
 
   return (
     <>
-      <PageHead title={live === 0 ? 'Nenhum agente atendendo' : `${live} de ${agents.length} ${agents.length === 1 ? 'agente' : 'agentes'} atendendo`}>
+      <PageHead title="Agentes" sub={live === 0 ? 'Nenhum agente está atendendo clientes agora.' : `${live} de ${agents.length} ${live === 1 ? 'está atendendo' : 'estão atendendo'} clientes no WhatsApp agora.`}>
         {admin && !creating && <button className="btn primary" onClick={() => setCreating(true)}><Plus size={16} /> Novo agente</button>}
       </PageHead>
       {error && <div className="alert danger" role="alert">{error}</div>}
@@ -120,7 +126,22 @@ export default function Agents({ onOpen, onChanged }: {
         />
       )}
 
-      <table className={`roster${admin ? '' : ' no-activity'}`}>
+      {admin && <Overview agents={agents} />}
+
+      <section className="card">
+      <div className="filters">
+        <label className="search">
+          <Search size={16} />
+          <input type="search" aria-label="Buscar agente" placeholder="Buscar por nome ou segmento" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+        <select aria-label="Situação" value={show} onChange={(e) => setShow(e.target.value as typeof show)}>
+          <option value="">Todas as situações</option>
+          <option value="on">Atendendo</option>
+          <option value="off">Desligados</option>
+          <option value="model">Modelos</option>
+        </select>
+      </div>
+      {sorted.length === 0 ? <p className="empty">Nenhum agente com esse filtro.</p> : <table className="roster">
         <thead>
           <tr>
             <th>Agente</th><th>WhatsApp</th>
@@ -135,8 +156,13 @@ export default function Agents({ onOpen, onChanged }: {
             return (
               <tr key={a.key}>
                 <td className="r-name">
-                  <button type="button" onClick={() => onOpen(a.key, 'agent')} title={a.key}>{a.name}</button>
-                  <small>{[categoryLabel(a.category), a.template && 'modelo'].filter(Boolean).join(', ')}</small>
+                  <span className="r-id">
+                    <AgentAvatar name={a.name} />
+                    <span>
+                      <button type="button" onClick={() => onOpen(a.key, 'agent')} title={a.key}>{a.name}</button>
+                      <small>{[categoryLabel(a.category), a.template && 'modelo'].filter(Boolean).join(', ')}</small>
+                    </span>
+                  </span>
                 </td>
                 <td data-label="WhatsApp">
                   <span className={`state ${a.live ? 'on' : 'off'}`}>{a.live ? 'Atendendo' : 'Desligado'}</span>
@@ -170,7 +196,64 @@ export default function Agents({ onOpen, onChanged }: {
             );
           })}
         </tbody>
-      </table>
+      </table>}
+      </section>
+    </>
+  );
+}
+
+/** Resumo do dia: números, situação dos agentes e conversas por dia, somando todos. */
+function Overview({ agents }: { agents: AgentSummary[] }) {
+  const live = agents.filter((a) => a.live).length;
+  const models = agents.filter((a) => !a.live && a.template).length;
+  const off = agents.length - live - models;
+  const acts = agents.flatMap((a) => (a.activity ? [a.activity] : []));
+  const days = (acts[0]?.days ?? []).map((d, i) => ({ date: d.date, count: acts.reduce((n, x) => n + (x.days[i]?.count ?? 0), 0) }));
+  const week = days.reduce((n, d) => n + d.count, 0);
+  const today = days[days.length - 1]?.count ?? 0;
+  const yesterday = days[days.length - 2]?.count ?? 0;
+  const failing = agents.filter((a) => a.activity?.failuresToday);
+  const failures = failing.reduce((n, a) => n + a.activity!.failuresToday, 0);
+  const max = Math.max(1, ...days.map((d) => d.count));
+  const nf = (n: number) => n.toLocaleString('pt-BR');
+  const parts = [
+    { cls: 'p-on', label: 'Atendendo', n: live },
+    { cls: 'p-off', label: 'Desligados', n: off },
+    { cls: 'p-model', label: 'Modelos', n: models },
+  ].filter((p) => p.n > 0);
+  return (
+    <>
+      <div className="stats">
+        <Stat icon={Bot} label="Agentes atendendo" value={live} note={`de ${agents.length} no painel`} />
+        <Stat icon={MessageCircle} label="Conversas novas hoje" value={nf(today)} note={`${nf(yesterday)} ontem`} />
+        <Stat icon={AlertTriangle} label="Falhas da IA hoje" value={nf(failures)} alerting={failures > 0} note={failing.length ? failing.map((a) => a.name).join(', ') : 'Tudo respondendo'} />
+        <Stat mint icon={CalendarDays} label="Conversas em 7 dias" value={nf(week)} note={`média de ${nf(Math.round(week / 7))} por dia`} />
+      </div>
+      <div className="duo">
+        <section className="card">
+          <div className="card-head"><div><h2>Situação dos agentes</h2><p>Quem está ligado no WhatsApp</p></div></div>
+          <ul className="split">
+            {parts.map((p) => <li key={p.cls} className={p.cls} style={{ flexGrow: p.n }}><span>{p.n}</span><small>{p.label}</small></li>)}
+          </ul>
+          <div className="tiles">
+            <div><small>Pelo Sendgreen</small><strong>{agents.filter((a) => a.live === 'sendgreen').length}</strong></div>
+            <div><small>Pelo Bitrix</small><strong>{agents.filter((a) => a.live === 'bitrix').length}</strong></div>
+            <div><small>Links de teste ligados</small><strong>{agents.filter((a) => a.publicLink.enabled).length}</strong></div>
+          </div>
+        </section>
+        <section className="card">
+          <div className="card-head"><div><h2>Conversas novas por dia</h2><p>Últimos 7 dias, todos os agentes</p></div></div>
+          <ol className="days">
+            {days.map((d, i) => (
+              <li key={d.date} className={i === days.length - 1 ? 'today' : d.count ? '' : 'zero'}>
+                <b>{nf(d.count)}</b>
+                <span className="bar"><i style={{ height: Math.round((d.count / max) * 96) }} /></span>
+                <small>{i === days.length - 1 ? 'hoje' : dm(d.date)}</small>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
     </>
   );
 }

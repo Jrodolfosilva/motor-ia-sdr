@@ -1,7 +1,8 @@
 // Relatório geral das conversas reais por período: custo da IA, mensagens e desfecho (qualificada/desqualificada).
 // Lê o resumo permanente (live_stats) — não depende do log de 7 dias.
 import { useEffect, useMemo, useState } from 'react';
-import { Download, RefreshCw } from 'lucide-react';
+import { Download, RefreshCw, Coins, MessageCircle, Target, Wallet } from 'lucide-react';
+import { Stat } from './ui';
 import { api, type CostOutcome, type CostReport as Report } from './api';
 import { brl, usd } from './CostPanel';
 
@@ -82,7 +83,6 @@ export default function CostReport({ agentKey }: { agentKey: string }) {
   const t = rep?.totals;
   return (
     <>
-      <section className="card">
         <div className="int-actions rep-period">
           <select aria-label="Período" value={presetKey} onChange={(e) => { setPresetKey(e.target.value); if (e.target.value) apply(...preset(e.target.value)); }}>
             <option value="today">Hoje</option>
@@ -101,40 +101,44 @@ export default function CostReport({ agentKey }: { agentKey: string }) {
         {err && <p className="error">{err}</p>}
 
         {rep && t && t.conversations === 0 && (
-          <div className="blank">
+          <section className="card"><div className="blank">
             <strong>Nenhuma conversa iniciada de {dmy(rep.from)} a {dmy(rep.to)}</strong>
             <p>Só entram conversas reais do WhatsApp, não as do simulador. Tente um período maior.</p>
-          </div>
+          </div></section>
         )}
         {rep && t && t.conversations > 0 && (
           <>
-            <div className="log-totals rep-kpis">
-              <div className="rep-main"><strong>{brl(t.brl)}</strong><small>gasto com IA ({usd(t.usd)})</small></div>
-              <div><strong>{nf(t.conversations)}</strong><small>conversas</small></div>
-              <div><strong>{brl(t.perConversationBrl)}</strong><small>por conversa</small></div>
-              <div><strong>{t.qualified ? brl(t.perQualifiedBrl) : '—'}</strong><small>por qualificada</small></div>
+            <div className="stats">
+              <Stat icon={MessageCircle} label="Conversas" value={nf(t.conversations)} note={`IA atuou em ${nf(t.aiActed)} (${pct(t.aiActed, t.conversations)})`} />
+              <Stat icon={Coins} label="Por conversa" value={brl(t.perConversationBrl)} />
+              <Stat icon={Target} label="Por qualificada" value={t.qualified ? brl(t.perQualifiedBrl) : '—'} note={`${nf(t.qualified)} qualificadas`} />
+              <Stat mint icon={Wallet} label="Gasto com IA" value={brl(t.brl)} note={usd(t.usd)} />
             </div>
 
-            <h3>Desfecho</h3>
-            <div className="log-totals rep-outcomes">
-              <div className="ok"><strong>{nf(t.qualified)}</strong><small>qualificadas ({pct(t.qualified, t.conversations)})</small></div>
-              <div className="bad"><strong>{nf(t.disqualified)}</strong><small>desqualificadas ({pct(t.disqualified, t.conversations)})</small></div>
-              <div><strong>{nf(t.team)}</strong><small>passaram p/ equipe sem classificar</small></div>
-              <div><strong>{nf(t.open)}</strong><small>em andamento</small></div>
-              <div><strong>{nf(t.noReply)}</strong><small>sem resposta do lead</small></div>
-            </div>
-
-            <h3>Mensagens</h3>
-            <div className="log-totals">
-              <div><strong>{nf(t.outbound)}</strong><small>enviadas (total, com template e follow-up)</small></div>
-              <div><strong>{nf(t.aiReplies)}</strong><small>respostas da IA</small></div>
-              <div><strong>{nf(t.inbound)}</strong><small>recebidas do lead</small></div>
-              <div><strong>{nf(t.aiActed)}</strong><small>conversas em que a IA atuou ({pct(t.aiActed, t.conversations)})</small></div>
+            <div className="duo">
+              <section className="card">
+                <div className="card-head"><div><h2>Desfecho</h2><p>Como cada conversa está agora</p></div></div>
+                <div className="tiles">
+                  <div><small>Qualificadas</small><strong>{nf(t.qualified)}</strong> ({pct(t.qualified, t.conversations)})</div>
+                  <div><small>Desqualificadas</small><strong>{nf(t.disqualified)}</strong> ({pct(t.disqualified, t.conversations)})</div>
+                  <div><small>Com a equipe, sem classificar</small><strong>{nf(t.team)}</strong></div>
+                  <div><small>Em andamento</small><strong>{nf(t.open)}</strong></div>
+                  <div><small>Sem resposta do lead</small><strong>{nf(t.noReply)}</strong></div>
+                </div>
+              </section>
+              <section className="card">
+                <div className="card-head"><div><h2>Mensagens</h2><p>Trocadas no período</p></div></div>
+                <div className="tiles">
+                  <div><small>Recebidas do lead</small><strong>{nf(t.inbound)}</strong></div>
+                  <div><small>Respostas da IA</small><strong>{nf(t.aiReplies)}</strong></div>
+                  <div><small>Enviadas, com template e follow-up</small><strong>{nf(t.outbound)}</strong></div>
+                </div>
+              </section>
             </div>
 
             {!!rep.byClassification.length && (
-              <>
-                <h3>Por classificação</h3>
+              <section className="card">
+                <div className="card-head"><h2>Por classificação</h2></div>
                 <table className="cost-table">
                   <thead><tr><th>Classificação</th><th>Tipo</th><th className="num">Conversas</th><th className="num">%</th></tr></thead>
                   <tbody>
@@ -148,11 +152,10 @@ export default function CostReport({ agentKey }: { agentKey: string }) {
                     ))}
                   </tbody>
                 </table>
-              </>
+              </section>
             )}
           </>
         )}
-      </section>
 
       {rep && t && t.conversations > 0 && (
         <section className="card">

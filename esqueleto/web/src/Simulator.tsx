@@ -238,7 +238,7 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
             <dt>Turnos</dt>
             <dd>{st?.turnsCount ?? 0}</dd>
           </div>
-          {admin && <div>
+          {admin && <div className="mint">
             <dt>Custo</dt>
             <dd title={usd(session?.cost?.totals.usd ?? 0)}>{brl(session?.cost?.totals.brl ?? 0)}</dd>
             <dd className="sub">{session?.cost?.items.length ?? 0} chamadas de IA</dd>

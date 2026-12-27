@@ -1,12 +1,27 @@
 // Peças comuns do painel: cabeçalho da tela, confirmação e aviso de alteração não salva.
 import { useEffect, useRef, type ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import { createRoot } from 'react-dom/client';
 
-export function PageHead({ title, children }: { title: ReactNode; children?: ReactNode }) {
+export function PageHead({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
   return (
     <div className="page-head">
-      <h1>{title}</h1>
+      <div>
+        <h1>{title}</h1>
+        {sub && <p>{sub}</p>}
+      </div>
       {children && <div className="page-actions">{children}</div>}
+    </div>
+  );
+}
+
+/** Número com ícone. `mint` destaca o principal da tela (um por tela). */
+export function Stat({ icon: Icon, label, value, note, mint, alerting }: { icon: LucideIcon; label: string; value: ReactNode; note?: ReactNode; mint?: boolean; alerting?: boolean }) {
+  return (
+    <div className={`stat${mint ? ' mint' : ''}${alerting ? ' alerting' : ''}`}>
+      <span className="stat-label"><i><Icon size={17} strokeWidth={1.8} /></i>{label}</span>
+      <strong>{value}</strong>
+      {note && <small>{note}</small>}
     </div>
   );
 }

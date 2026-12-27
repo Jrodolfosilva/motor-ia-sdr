@@ -19,7 +19,7 @@ export default function Reports({ agentKey }: { agentKey: string }) {
   );
   return (
     <>
-      <PageHead title="Relatório" />
+      <PageHead title="Relatório" sub="Conversas reais do WhatsApp deste agente." />
       <nav className="tabs no-print" aria-label="Relatórios">
         {tab('performance', '#relatorio', 'Desempenho')}
         {tab('cost', '#relatorio/gastos', 'Gastos')}

@@ -1,4 +1,4 @@
-// Iniciais do agente (foto de contato no celular do simulador) e nome do segmento.
+// Iniciais e cor do agente (lista, menu, foto de contato no celular do simulador) e nome do segmento.
 
 /** Palavras que se repetem nos nomes e não identificam ninguém. */
 const GENERIC = /^(sdr|closer|agente|atendimento|ia|de|da|do|e)$/i;
@@ -12,9 +12,18 @@ export function agentInitials(name = ''): string {
   return (a[0] + (b?.[0] ?? '')).toUpperCase();
 }
 
+/** [fundo, letra]: a cor sai do nome, então o mesmo agente tem sempre a mesma. */
+const TONES = [['#aee7de', '#12403b'], ['#fde0b8', '#6b3f07'], ['#d3d3f7', '#312f86'], ['#e8d6f3', '#5b2a7a'], ['#cfe3fb', '#1d4680'], ['#f9d3d8', '#84253a'], ['#dcebc0', '#3f5511'], ['#10302f', '#ffffff']];
+function tone(name = '') {
+  let h = 0x811c9dc5; // FNV-1a: nomes parecidos caem em cores diferentes
+  for (const c of name) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
+  return TONES[(h >>> 6) % TONES.length];
+}
+
 export function AgentAvatar({ name, size = 40 }: { name?: string; size?: number }) {
+  const [background, color] = tone(name);
   return (
-    <span className="agent-avatar" style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }} aria-hidden="true">
+    <span className="agent-avatar" style={{ width: size, height: size, background, color, fontSize: Math.round(size * 0.38) }} aria-hidden="true">
       {agentInitials(name)}
     </span>
   );
