@@ -79,6 +79,8 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
   const [extras, setExtras] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Só no celular: a conversa ocupa a tela e os dados ficam na outra aba. */
+  const [view, setView] = useState<'chat' | 'data'>('chat');
   const started = useRef(false);
   const [kicking, setKicking] = useState(false);
   useEffect(() => setKicking(false), [session?.id]);
@@ -204,7 +206,11 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
   const pendingOf = (key: string) => (filled(cf[key]) ? null : st?.pending?.[key] ?? null);
 
   return (
-    <div className="sim">
+    <div className="sim" data-view={view}>
+      <div className="sim-views seg">
+        <button type="button" className={view === 'chat' ? 'on' : ''} aria-pressed={view === 'chat'} onClick={() => setView('chat')}>Conversa</button>
+        <button type="button" className={view === 'data' ? 'on' : ''} aria-pressed={view === 'data'} onClick={() => setView('data')}>Lead e roteiro ({done}/{total})</button>
+      </div>
       <div className="sim-stage">
         <Phone
           key={session?.id}
@@ -306,8 +312,8 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
           )}
 
           <div className="row">
-            <button className="btn primary" disabled={busy} onClick={() => run(() => api.create({ agent: agentKey }, phone, customFields()))}><Plus size={16} /> Nova conversa</button>
-            <button className="btn" disabled={busy || !session} onClick={() => session && run(() => api.reset(session.id, customFields()))}><RotateCcw size={16} /> Reiniciar</button>
+            <button className="btn primary" disabled={busy} onClick={() => { setView('chat'); run(() => api.create({ agent: agentKey }, phone, customFields())); }}><Plus size={16} /> Nova conversa</button>
+            <button className="btn" disabled={busy || !session} onClick={() => { if (session) { setView('chat'); run(() => api.reset(session.id, customFields())); } }}><RotateCcw size={16} /> Reiniciar</button>
           </div>
         </section>
 

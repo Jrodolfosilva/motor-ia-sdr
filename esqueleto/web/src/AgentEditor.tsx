@@ -34,6 +34,13 @@ const SECTIONS: { id: Section; label: string; group?: string }[] = [
   { id: 'json', label: 'Arquivo completo (JSON)', group: 'Avançado' },
 ];
 
+/** As mesmas seções por grupo, para o seletor do celular. */
+const SECTION_GROUPS = SECTIONS.reduce<{ name: string; items: typeof SECTIONS }[]>((out, s) => {
+  if (s.group) out.push({ name: s.group, items: [] });
+  out[out.length - 1].items.push(s);
+  return out;
+}, []);
+
 const OPERATORS: { op: RuleOperator; label: string; value: 'none' | 'number' | 'list' | 'between' }[] = [
   { op: 'present', label: 'está preenchido', value: 'none' },
   { op: 'contains_any', label: 'contém algum de', value: 'list' },
@@ -458,11 +465,15 @@ export default function AgentEditor({ agentKey, onSaved, view = 'config' }: { ag
       {integrations && (
         <nav className="tabs" aria-label="Integrações">
           {PARTS.filter((p) => p.id !== 'ia' || admin).map((p) => (
-            <a key={p.id} href={partHash(p.id)} className={part === p.id ? 'on' : ''} aria-current={part === p.id ? 'page' : undefined}>{p.label}</a>
+            <a key={p.id} href={partHash(p.id)} className={part === p.id ? 'on' : ''} aria-current={part === p.id ? 'page' : undefined}
+              ref={part === p.id ? (el) => el?.scrollIntoView({ inline: 'nearest', block: 'nearest' }) : undefined}>{p.label}</a>
           ))}
         </nav>
       )}
       {!integrations && <aside className="editor-nav">
+        <select className="section-pick" aria-label="Seção da configuração" value={section} onChange={(e) => { setSection(e.target.value as Section); window.scrollTo(0, 0); }}>
+          {SECTION_GROUPS.map((g) => <optgroup key={g.name} label={g.name}>{g.items.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>)}
+        </select>
         {SECTIONS.map((s) => (
           <div key={s.id} className="nav-entry">
             {s.group && <div className="nav-group">{s.group}</div>}

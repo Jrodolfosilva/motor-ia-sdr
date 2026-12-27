@@ -207,7 +207,9 @@ export default function Phone({ contactName, messages, typing, closed, documents
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    // rola só a conversa: scrollIntoView moveria a página inteira no celular
+    const body = endRef.current?.parentElement;
+    body?.scrollTo({ top: body.scrollHeight, behavior: 'smooth' });
   }, [messages.length, typing]);
 
   const submit = (e?: FormEvent) => {
@@ -374,7 +376,7 @@ export default function Phone({ contactName, messages, typing, closed, documents
               </button>
             </div>
             {text.trim() ? (
-              <button className="wa-send" aria-label="Enviar">
+              <button className="wa-send" aria-label="Enviar" onMouseDown={(e) => e.preventDefault() /* não fecha o teclado do celular */}>
                 <WaSend size={20} />
               </button>
             ) : (

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, Bot, Calculator, LogOut, Menu, Plug, Settings, Users as UsersIcon, X, type LucideIcon } from 'lucide-react';
+import { BarChart3, Bot, Calculator, ChevronDown, LogOut, Menu, Plug, Settings, Users as UsersIcon, type LucideIcon } from 'lucide-react';
 import Simulator from './Simulator';
 import Login from './Login';
 import { api, setKitKey, type AgentSummary, type AuthUser } from './api';
@@ -12,6 +12,7 @@ import { UserContext } from './user';
 import { PageHead, confirmLeave } from './ui';
 import { AgentAvatar } from './agentLook';
 import { Logo } from './Logo';
+import { InstallButton, OfflineNote } from './install';
 import { WaLogo } from './waIcons';
 
 type Tab = 'agents' | 'sim' | 'agent' | 'integrations' | 'costs' | 'report' | 'users';
@@ -86,6 +87,21 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+    document.documentElement.style.overflow = 'hidden'; // a página de trás não rola com o menu aberto
+    return () => { window.removeEventListener('keydown', onKey); document.documentElement.style.overflow = ''; };
+  }, [menuOpen]);
+
+  // o simulador só é criado (conversa + conexão ao vivo) quando alguém abre a tela dele
+  const [simAgent, setSimAgent] = useState('');
+  useEffect(() => { if (tab === 'sim') setSimAgent(agentKey); }, [tab, agentKey]);
+
+  // tela nova começa do topo, como num aplicativo
+  useEffect(() => { window.scrollTo(0, 0); }, [tab]);
+
   // lista de agentes (nomes, link) muda quando se cria/exclui/salva: recarrega ao trocar de aba
   useEffect(() => { refreshAgents(); }, [tab]);
 
@@ -104,10 +120,15 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
     if (await confirmLeave()) location.hash = HASH[t];
   };
   const link = (id: Tab, label: string, Icon: NavIcon) => (
-    <a key={id} href={`#${HASH[id]}`} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={(e) => go(e, id)}><Icon size={18} strokeWidth={1.8} />{label}</a>
+    <a key={id} href={`#${HASH[id]}`} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} title={label} onClick={(e) => go(e, id)}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></a>
   );
+  // barra de baixo no celular: as 4 telas mais usadas; o resto fica em "Mais"
+  const bottom: [Tab, string, NavIcon][] = [
+    ['agents', 'Agentes', Bot],
+    ...(current ? [['sim', 'Simulador', WaLogo], ['agent', 'Configurar', Settings], admin ? ['report', 'Relatório', BarChart3] : ['integrations', 'Integrações', Plug]] as [Tab, string, NavIcon][] : []),
+  ];
   const switchAgent = async (key: string) => {
-    if (await confirmLeave()) selectAgent(key);
+    if (await confirmLeave()) { selectAgent(key); setMenuOpen(false); }
   };
 
   return (
@@ -132,6 +153,7 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
             {admin && link('users', 'Usuários', UsersIcon)}
           </div>
         </nav>
+        <InstallButton />
         <div className="sidebar-user">
           <AgentAvatar name={user.name} size={36} />
           <span>
@@ -145,24 +167,32 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
 
       <div className="content">
         <header className={`topbar${onAgent ? '' : ' bare'}`}>
-          <button className="icon-btn topbar-menu" onClick={() => setMenuOpen((v) => !v)} aria-label="Menu" aria-expanded={menuOpen}>
-            {menuOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
+          {!onAgent && <span className="logo"><Logo /></span>}
           {onAgent && (
             <div className="topbar-agent">
               <AgentAvatar name={current.name} size={36} />
               <strong>{current.name}</strong>
+              {agents.length > 1 && (
+                <>
+                  <ChevronDown size={16} />
+                  {/* seletor nativo por cima do nome: abre a lista do próprio aparelho */}
+                  <select aria-label="Trocar de agente" value={agentKey} onChange={(e) => switchAgent(e.target.value)}>
+                    {agents.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}
+                  </select>
+                </>
+              )}
               <span className={`state ${current.live ? 'on' : 'off'}`}>{current.live ? 'Atendendo' : 'Desligado'}</span>
             </div>
           )}
         </header>
+        <OfflineNote />
         <main className="main">
           {tab === 'agents' && <Agents onOpen={open} onChanged={refreshAgents} />}
           {tab === 'users' && admin && <Users />}
           {agentKey && (
             <>
               {/* simulador fica montado para não perder a conversa ao trocar de aba (key: um por agente) */}
-              <div hidden={tab !== 'sim'}><PageHead title="Simulador" sub="Converse com o agente como se fosse o cliente. Nada é enviado ao WhatsApp." /><Simulator key={agentKey} agentKey={agentKey} /></div>
+              {(tab === 'sim' || simAgent === agentKey) && <div className="sim-page" hidden={tab !== 'sim'}><PageHead title="Simulador" sub="Converse com o agente como se fosse o cliente. Nada é enviado ao WhatsApp." /><Simulator key={agentKey} agentKey={agentKey} /></div>}
               {tab === 'agent' && <><PageHead title="Configuração" sub="O que o agente fala, pergunta e faz em cada etapa do atendimento." /><AgentEditor key={agentKey} agentKey={agentKey} onSaved={refreshAgents} /></>}
               {tab === 'integrations' && <><PageHead title="Integrações" sub="WhatsApp, CRM e provedores de IA que este agente usa." /><AgentEditor key={`${agentKey}:int`} agentKey={agentKey} view="integrations" onSaved={refreshAgents} /></>}
               {tab === 'costs' && admin && <><PageHead title="Estimativa de custo" sub="Quanto a IA deve custar conforme o volume de conversas." /><CostEstimator key={agentKey} agentKey={agentKey} /></>}
@@ -171,6 +201,13 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
           )}
         </main>
       </div>
+
+      <nav className="tabbar" aria-label="Navegação rápida">
+        {bottom.map(([id, label, Icon]) => (
+          <a key={id} href={`#${HASH[id]}`} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={(e) => go(e, id)}><Icon size={22} strokeWidth={1.8} /><span>{label}</span></a>
+        ))}
+        <button type="button" className={bottom.some(([id]) => id === tab) ? '' : 'active'} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}><Menu size={22} strokeWidth={1.8} /><span>Mais</span></button>
+      </nav>
     </div>
   );
 }

@@ -535,9 +535,21 @@ export const api = {
     req<Session>(`/api/sessions/${id}/reset`, { custom_fields }),
   /** Atualizações ao vivo da sessão (balões, "digitando…", estado). */
   stream: (id: string, onSession: (s: Session) => void): (() => void) => {
-    const es = new EventSource(apiUrl(`/api/sessions/${id}/stream`));
-    es.onmessage = (e) => { try { onSession(JSON.parse(e.data)); } catch { /* ignora */ } };
-    return () => es.close();
+    // Em segundo plano solta a conexão: o navegador só permite 6 por site (HTTP/1.1) e, com várias abas
+    // abertas, o painel inteiro travava. Ao voltar reconecta, e o servidor manda a conversa atual.
+    let es: EventSource | null = null;
+    const sync = () => {
+      if (document.hidden) {
+        es?.close();
+        es = null;
+      } else if (!es) {
+        es = new EventSource(apiUrl(`/api/sessions/${id}/stream`));
+        es.onmessage = (e) => { try { onSession(JSON.parse(e.data)); } catch { /* ignora */ } };
+      }
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => { document.removeEventListener('visibilitychange', sync); es?.close(); };
   },
   uploadMedia: async (file: File): Promise<{ path: string; mime: string; file_name: string; size: number }> => {
     const r = await fetch(apiUrl(`/api/agents/${encodeURIComponent(KIT_KEY)}/media?name=${encodeURIComponent(file.name)}`), {
