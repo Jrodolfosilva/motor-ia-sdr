@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, Bot, Calculator, LogOut, Menu, MessageCircle, Settings, Users as UsersIcon, X, type LucideIcon } from 'lucide-react';
+import { BarChart3, Bot, Calculator, LogOut, Menu, Settings, Users as UsersIcon, X, type LucideIcon } from 'lucide-react';
 import Simulator from './Simulator';
 import Login from './Login';
 import { api, setKitKey, type AgentSummary, type AuthUser } from './api';
@@ -12,6 +12,7 @@ import { UserContext } from './user';
 import { PageHead, confirmLeave } from './ui';
 import { AgentAvatar } from './agentLook';
 import { Logo } from './Logo';
+import { WaLogo } from './waIcons';
 
 type Tab = 'agents' | 'sim' | 'agent' | 'costs' | 'report' | 'users';
 
@@ -23,8 +24,9 @@ const fromHash = (): Tab => {
 };
 
 /** Telas do agente aberto (mudam conforme o agente escolhido no menu). */
-const AGENT_NAV: { id: Tab; label: string; icon: LucideIcon }[] = [
-  { id: 'sim', label: 'Simulador', icon: MessageCircle },
+type NavIcon = LucideIcon | typeof WaLogo;
+const AGENT_NAV: { id: Tab; label: string; icon: NavIcon }[] = [
+  { id: 'sim', label: 'Simulador', icon: WaLogo },
   { id: 'agent', label: 'Configuração', icon: Settings },
   { id: 'report', label: 'Relatório', icon: BarChart3 },
   { id: 'costs', label: 'Estimativa de custo', icon: Calculator },
@@ -87,6 +89,7 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
   useEffect(() => { refreshAgents(); }, [tab]);
 
   const current = agents.find((a) => a.key === agentKey);
+  const onAgent = current && tab !== 'agents' && tab !== 'users';
 
   const open = (key: string, t: Tab) => {
     selectAgent(key);
@@ -99,7 +102,7 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
     e.preventDefault();
     if (await confirmLeave()) location.hash = HASH[t];
   };
-  const link = (id: Tab, label: string, Icon: LucideIcon) => (
+  const link = (id: Tab, label: string, Icon: NavIcon) => (
     <a key={id} href={`#${HASH[id]}`} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={(e) => go(e, id)}><Icon size={18} strokeWidth={1.8} />{label}</a>
   );
   const switchAgent = async (key: string) => {
@@ -128,28 +131,29 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
             {admin && link('users', 'Usuários', UsersIcon)}
           </div>
         </nav>
+        <div className="sidebar-user">
+          <AgentAvatar name={user.name} size={36} />
+          <span>
+            <strong>{user.name}</strong>
+            <small title={user.email}>{user.email}</small>
+          </span>
+          <button className="icon-btn" onClick={onLogout} aria-label="Sair" title="Sair"><LogOut size={16} /></button>
+        </div>
       </aside>
       {menuOpen && <button type="button" className="backdrop" aria-label="Fechar menu" onClick={() => setMenuOpen(false)} />}
 
       <div className="content">
-        <header className="topbar">
+        <header className={`topbar${onAgent ? '' : ' bare'}`}>
           <button className="icon-btn topbar-menu" onClick={() => setMenuOpen((v) => !v)} aria-label="Menu" aria-expanded={menuOpen}>
             {menuOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
-          {current && tab !== 'agents' && tab !== 'users' && (
+          {onAgent && (
             <div className="topbar-agent">
               <AgentAvatar name={current.name} size={36} />
               <strong>{current.name}</strong>
               <span className={`state ${current.live ? 'on' : 'off'}`}>{current.live ? 'Atendendo' : 'Desligado'}</span>
             </div>
           )}
-          <details className="user-menu" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
-            <summary aria-label={`Conta de ${user.name}`}><AgentAvatar name={user.name} size={34} /><span>{user.name}</span></summary>
-            <div tabIndex={-1}>
-              <small>{user.email}</small>
-              <button type="button" onClick={onLogout}><LogOut size={16} /> Sair</button>
-            </div>
-          </details>
         </header>
         <main className="main">
           {tab === 'agents' && <Agents onOpen={open} onChanged={refreshAgents} />}

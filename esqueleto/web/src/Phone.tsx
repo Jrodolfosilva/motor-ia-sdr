@@ -1,5 +1,6 @@
 import { FormEvent, KeyboardEvent, ReactNode, useEffect, useRef, useState } from 'react';
-import { BatteryFull, ChevronLeft, FileText, Image as ImageIcon, Mic, MoreVertical, Paperclip, Phone as PhoneIcon, Send, Signal, Smile, Trash2, Video, Wifi, X } from 'lucide-react';
+import { BatteryFull, FileText, Signal, Wifi, X } from 'lucide-react';
+import { WaBack, WaCall, WaClip, WaEmoji, WaMenu, WaMic, WaPhoto, WaSend, WaTicks, WaTrash, WaVideo } from './waIcons';
 import { AgentAvatar } from './agentLook';
 import { mediaUrl, type MediaAnalysis, type RequiredDocument, type SimMessage } from './api';
 
@@ -250,13 +251,13 @@ export default function Phone({ contactName, messages, typing, closed, documents
         </div>
 
         <header className="wa-head">
-          <ChevronLeft className="wa-back" size={22} />
+          <WaBack className="wa-back" size={22} />
           <AgentAvatar name={contactName} size={36} />
           <div className="wa-contact">
             <strong>{contactName}</strong>
             <small>{typing === 'recording' ? 'gravando áudio…' : typing ? 'digitando…' : 'online'}</small>
           </div>
-          <span className="wa-icons"><Video size={18} /><PhoneIcon size={16} /><MoreVertical size={17} /></span>
+          <span className="wa-icons"><WaVideo size={22} /><WaCall size={19} /><WaMenu size={20} /></span>
         </header>
 
         <div className="wa-body">
@@ -282,7 +283,7 @@ export default function Phone({ contactName, messages, typing, closed, documents
                 <div className={`wa-bubble ${mine ? 'out' : 'in'}${reaction ? ' has-reaction' : ''}${m.type === 'image' || m.type === 'document' ? ' file' : ''}${m.type === 'video' && m.videoNote ? ' note' : ''}`}>
                   {m.type === 'image' && (src
                     ? <a href={src} target="_blank" rel="noreferrer"><img className="wa-img" src={src} alt="" /></a>
-                    : <div className="wa-file"><span className="wa-file-icon"><ImageIcon size={20} /></span><span className="wa-file-meta"><strong>Foto</strong></span></div>)}
+                    : <div className="wa-file"><span className="wa-file-icon"><WaPhoto size={20} /></span><span className="wa-file-meta"><strong>Foto</strong></span></div>)}
                   {m.type === 'document' && (
                     <a className="wa-file document" href={src ?? undefined} target="_blank" rel="noreferrer">
                       <span className="wa-file-icon"><FileText size={20} /></span>
@@ -308,7 +309,7 @@ export default function Phone({ contactName, messages, typing, closed, documents
                   {m.body && <span className="wa-text">{waFormat(m.body)}</span>}
                   <span className="wa-meta">
                     {hhmm(m.createdAt)}
-                    {mine && <span className={`wa-ticks${m.id.startsWith('tmp-') ? '' : ' read'}`}>✓✓</span>}
+                    {mine && <span className={`wa-ticks${m.id.startsWith('tmp-') ? '' : ' read'}`}><WaTicks size={16} /></span>}
                   </span>
                   {reaction && <span className="wa-reaction">{reaction}</span>}
                 </div>
@@ -318,7 +319,7 @@ export default function Phone({ contactName, messages, typing, closed, documents
           {typing && (
             <div className="wa-row in">
               {typing === 'recording'
-                ? <div className="wa-bubble in wa-recording">🎙️ gravando…</div>
+                ? <div className="wa-bubble in wa-recording"><WaMic size={15} /> gravando…</div>
                 : <div className="wa-bubble in wa-typing"><i /><i /><i /></div>}
             </div>
           )}
@@ -352,14 +353,14 @@ export default function Phone({ contactName, messages, typing, closed, documents
           </div>
         ) : mic.recording ? (
           <div className="wa-input wa-recbar">
-            <button type="button" className="wa-rec-trash" onClick={() => mic.stop(false)} aria-label="Descartar"><Trash2 size={19} /></button>
+            <button type="button" className="wa-rec-trash" onClick={() => mic.stop(false)} aria-label="Descartar"><WaTrash size={22} /></button>
             <div className="wa-rec-info"><span className="wa-rec-dot" /> {mmss(mic.seconds)}</div>
-            <button type="button" className="wa-send" onClick={() => mic.stop(true)} aria-label="Enviar áudio"><Send size={19} /></button>
+            <button type="button" className="wa-send" onClick={() => mic.stop(true)} aria-label="Enviar áudio"><WaSend size={20} /></button>
           </div>
         ) : (
           <form className="wa-input" onSubmit={submit}>
             <div className="wa-field">
-              <Smile className="wa-emoji" size={20} />
+              <WaEmoji className="wa-emoji" size={22} />
               <textarea
                 ref={inputRef}
                 rows={1}
@@ -369,16 +370,16 @@ export default function Phone({ contactName, messages, typing, closed, documents
                 placeholder={closed ? 'Conversa encerrada. Reinicie.' : 'Mensagem'}
               />
               <button type="button" className="wa-clip" onClick={() => fileRef.current?.click()} aria-label="Anexar" title="Anexar foto, PDF ou áudio">
-                <Paperclip size={19} />
+                <WaClip size={21} />
               </button>
             </div>
             {text.trim() ? (
               <button className="wa-send" aria-label="Enviar">
-                <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M2 21l21-9L2 3v7l15 2-15 2z" /></svg>
+                <WaSend size={20} />
               </button>
             ) : (
               <button type="button" className="wa-send" onClick={mic.start} aria-label="Gravar áudio" title="Gravar áudio">
-                <Mic size={20} />
+                <WaMic size={22} />
               </button>
             )}
           </form>
