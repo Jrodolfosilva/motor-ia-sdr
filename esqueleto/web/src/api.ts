@@ -143,8 +143,8 @@ let KIT_KEY = '';
 export const setKitKey = (key: string) => { KIT_KEY = key; };
 export const getKitKey = () => KIT_KEY;
 
-export const kitFileUrl = (path: string) =>
-  apiUrl(`/api/kit-file?kit=${encodeURIComponent(KIT_KEY)}&path=${encodeURIComponent(path)}`);
+export const kitFileUrl = (path: string, kit = KIT_KEY) =>
+  apiUrl(`/api/kit-file?kit=${encodeURIComponent(kit)}&path=${encodeURIComponent(path)}`);
 
 /** URL de qualquer mídia de mensagem: gravações do simulador ("sim/...") ou arquivos do kit ("media/..."). */
 export const mediaUrl = (path: string) =>
@@ -381,6 +381,8 @@ export interface KitFile {
   kit: {
     name: string;
     category?: string;
+    /** Logo da empresa ("media/..."), no lugar das iniciais. */
+    logo?: string | null;
     company_info?: string | null;
     faq: Faq[];
     media_library: unknown[];
@@ -433,6 +435,7 @@ export interface KitFile {
 export interface PublicAgent {
   key: string;
   name: string;
+  logo: string | null;
   /** Perguntas do roteiro (só chave e rótulo): viram os campos do formulário de teste. */
   fields: { key: string; label: string }[];
   documents: RequiredDocument[];
@@ -453,6 +456,7 @@ export interface AgentSummary {
   name: string;
   kitName: string;
   category: string | null;
+  logo: string | null;
   template: boolean;
   /** Por onde atende clientes reais. null = integração desligada (só teste). */
   live: 'sendgreen' | 'bitrix' | null;

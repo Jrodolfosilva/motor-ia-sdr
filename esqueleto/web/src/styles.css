@@ -687,6 +687,13 @@ a.wa-file { color: inherit; text-decoration: none; }
 
 /* ---------- agentes ---------- */
 .agent-avatar { display: grid; place-items: center; flex-shrink: 0; border-radius: 50%; font-weight: 700; letter-spacing: -.02em; }
+.agent-avatar.logo-img { object-fit: cover; background: #fff; border: 1px solid var(--border); }
+.logo-field { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
+.logo-field > div { min-width: 0; }
+.logo-field strong { display: block; font-size: var(--t-sm); font-weight: 600; }
+.logo-field small { display: block; color: var(--muted); font-size: var(--t-xs); }
+.logo-field small.err { margin-top: 6px; color: var(--danger); font-weight: 700; }
+.logo-field .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .user-agents { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .user-qr { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-bottom: 16px; }
 .user-qr img { background: #fff; border-radius: var(--radius-sm); padding: 6px; }

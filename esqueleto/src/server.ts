@@ -195,6 +195,7 @@ app.get('/api/public/agent', wrap(async (req, res) => {
   res.json({
     key,
     name: raw.agent?.name ?? agent.kit.name,
+    logo: raw.kit?.logo ?? null,
     // a pergunta (texto que a IA manda) é amigável; o label é instrução interna do extrator
     fields: agent.required_fields.map((f) => ({ key: f.key, label: f.question || f.label })),
     documents: agent.required_documents.map((d) => ({ key: d.key, label: d.label, file_types: d.file_types, accepted: d.accepted, request_message: '' })),

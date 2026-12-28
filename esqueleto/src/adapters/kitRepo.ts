@@ -72,6 +72,8 @@ export interface KitSummary {
   name: string;
   kitName: string;
   category: string | null;
+  /** Logo da empresa ("media/<arquivo>"), mostrada no lugar das iniciais. */
+  logo: string | null;
   template: boolean;
   /** Por onde o agente atende clientes reais. null = integração desligada (só teste). */
   live: 'sendgreen' | 'bitrix' | null;
@@ -92,6 +94,7 @@ export async function listKits(): Promise<KitSummary[]> {
     name: d.data?.agent?.name || d.data?.kit?.name || d._id,
     kitName: d.data?.kit?.name ?? '',
     category: d.data?.kit?.category ?? null,
+    logo: d.data?.kit?.logo ?? null,
     template: !!d.data?.template,
     live: liveChannel(d.data),
     publicLink: { enabled: !!d.publicLink?.enabled, token: d.publicLink?.token ?? null },
@@ -104,7 +107,7 @@ export async function listKits(): Promise<KitSummary[]> {
  * leva junto. Modelos, limites e ritmo das mensagens sempre vêm da base (são técnicos, não do segmento).
  */
 export const KIT_SECTIONS: { id: string; label: string; paths: string[] }[] = [
-  { id: 'empresa', label: 'Empresa, biblioteca de mídia e leitor de arquivos', paths: ['kit.company_info', 'kit.media_library', 'kit.vision_context'] },
+  { id: 'empresa', label: 'Empresa, biblioteca de mídia e leitor de arquivos', paths: ['kit.logo', 'kit.company_info', 'kit.media_library', 'kit.vision_context'] },
   { id: 'prompt', label: 'System prompt', paths: ['agent.system_prompt'] },
   { id: 'conduta', label: 'Conduta e limites', paths: ['agent.guardrails', 'agent.no_emojis', 'agent.fallback_message', 'agent.fallback_action', 'agent.handoff_keywords'] },
   { id: 'faq', label: 'FAQ', paths: ['kit.faq'] },

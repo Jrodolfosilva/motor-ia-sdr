@@ -8,7 +8,7 @@ import { api, type PendingStatus, type RequiredDocument, type CrmConfig, type Re
 import Phone, { COLD_LEAD_DRAFT } from './Phone';
 import type { TestLead } from './api';
 import { useIsAdmin } from './user';
-import { humanKey } from './agentLook';
+import { agentLogoUrl, humanKey } from './agentLook';
 
 const STATUS_LABEL: Record<string, { text: string; tone: string }> = {
   active: { text: 'Em atendimento', tone: 'success' },
@@ -69,6 +69,7 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
   const admin = useIsAdmin();
   const [session, setSession] = useState<Session | null>(null);
   const [agentName, setAgentName] = useState('Atendimento');
+  const [logo, setLogo] = useState<string | null>(null);
   const [fields, setFields] = useState<RequiredField[]>([]);
   const [docs, setDocs] = useState<RequiredDocument[]>([]);
   const [crmCfg, setCrmCfg] = useState<CrmConfig | null>(null);
@@ -109,6 +110,7 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
   const loadAgent = () =>
     api.getAgent(agentKey).then((a) => {
       setAgentName(a.kit.agent.name ?? a.kit.kit.name);
+      setLogo(agentLogoUrl(a.key, a.kit.kit.logo));
       setTestLead(a.kit.agent.test_lead ?? null);
       if (a.kit.agent.test_lead?.name) setNome(a.kit.agent.test_lead.name);
       if (a.kit.agent.test_lead?.phone) setPhone(a.kit.agent.test_lead.phone);
@@ -218,6 +220,7 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
           draft={untouched && !hasForm ? testLead?.cold_message || COLD_LEAD_DRAFT : ''}
           startButton={untouched && hasForm ? { label: kicking ? 'Iniciando…' : 'Iniciar', disabled: kicking, onClick: kick } : null}
           contactName={agentName}
+          contactLogo={logo}
           messages={session?.messages ?? []}
           typing={session?.typing || false}
           closed={!!session && st?.status !== 'active'}

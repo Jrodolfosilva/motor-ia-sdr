@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Play, Plus, RotateCcw, Users, X, Zap } from 'lucide-react';
 import { api, setKitKey, type RequiredDocument, type Session, type TestLead } from './api';
-import { AgentAvatar } from './agentLook';
+import { AgentAvatar, agentLogoUrl } from './agentLook';
 import Phone, { COLD_LEAD_DRAFT } from './Phone';
 
 type LeadKind = 'form' | 'frio';
@@ -51,6 +51,7 @@ export default function EmbedSimulator({ options }: { options: EmbedOptions }) {
   const [dirty, setDirty] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [agentName, setAgentName] = useState('Atendimento');
+  const [logo, setLogo] = useState<string | null>(null);
   const [agentKey, setAgentKey] = useState('');
   const [docs, setDocs] = useState<RequiredDocument[]>([]);
   const [testLead, setTestLead] = useState<TestLead | null>(null);
@@ -109,6 +110,7 @@ export default function EmbedSimulator({ options }: { options: EmbedOptions }) {
         setKitKey(a.key);
         setAgentKey(a.key);
         setAgentName(a.name);
+        setLogo(agentLogoUrl(a.key, a.logo));
         setDocs(a.documents);
         setTestLead(a.test_lead);
         if (a.test_lead?.name) setName(a.test_lead.name);
@@ -169,6 +171,7 @@ export default function EmbedSimulator({ options }: { options: EmbedOptions }) {
             draft={untouched && !hasForm ? testLead?.cold_message || COLD_LEAD_DRAFT : ''}
             startButton={untouched && hasForm ? { label: kicking ? 'Iniciando…' : 'Iniciar', disabled: kicking, onClick: kick } : null}
             contactName={agentName}
+            contactLogo={logo}
             messages={session?.messages ?? []}
             typing={session?.typing || false}
             closed={!!session && session.state.status !== 'active'}
@@ -201,7 +204,7 @@ export default function EmbedSimulator({ options }: { options: EmbedOptions }) {
 
         <aside className="embed-panel">
           <div className="embed-agent">
-            <AgentAvatar name={agentName} size={44} />
+            <AgentAvatar name={agentName} logo={logo} size={44} />
             <div>
               <strong>{agentName}</strong>
               <small>Conversa de teste</small>

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, MoreHorizontal, Plus, Search } from 'lucide-react';
 import { api, publicLinkUrl, type AgentActivity, type AgentSummary, type KitSection, type PublicLink } from './api';
 import { useIsAdmin } from './user';
-import { AgentAvatar, categoryLabel } from './agentLook';
+import { AgentAvatar, agentLogoUrl, categoryLabel } from './agentLook';
 import { Link, goTo, pathTo } from './route';
 import { PageHead, confirmDialog } from './ui';
 
@@ -189,7 +189,7 @@ export default function Agents({ onChanged }: {
               <tr key={a.key}>
                 <td className="r-name">
                   <span className="r-id">
-                    <AgentAvatar name={a.name} />
+                    <AgentAvatar name={a.name} logo={agentLogoUrl(a.key, a.logo)} />
                     <span>
                       <Link to={pathTo('agent', a.key)} title={a.key}>{a.name}</Link>
                       <small>{[categoryLabel(a.category), a.template && 'modelo'].filter(Boolean).join(', ')}</small>

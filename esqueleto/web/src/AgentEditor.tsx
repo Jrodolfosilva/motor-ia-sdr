@@ -3,6 +3,7 @@ import ReceptionEditor, { emptyReception, Slot } from './ReceptionEditor';
 import ExplanationEditor, { emptyExplanation } from './ExplanationEditor';
 import GuardrailsEditor, { emptyGuardrails } from './GuardrailsEditor';
 import CrmEditor, { emptyCrm } from './CrmEditor';
+import LogoField from './LogoField';
 import PublicLinkCard from './PublicLinkCard';
 import IntegrationEditor from './IntegrationEditor';
 import type { AiUse, IntegrationPart } from './IntegrationCard';
@@ -492,6 +493,7 @@ export default function AgentEditor({ agentKey, sub, onSaved, view = 'config' }:
           {section === 'geral' && (
             <>
               <h2>Geral</h2>
+              <LogoField agentKey={agentKey} name={a.name} logo={k.logo} onChange={(logo) => setKit((cur) => cur && { ...cur, kit: { ...cur.kit, logo } })} />
               <div className="grid2">
                 <Text label="Nome do agente" value={a.name} onChange={(v) => setAgent({ name: v })} />
                 <Text label="Empresa ou projeto" value={k.name} onChange={(v) => setKitInfo({ name: v })} />

@@ -1,4 +1,7 @@
-// Iniciais e cor do agente (lista, menu, foto de contato no celular do simulador) e nome do segmento.
+import { useState } from 'react';
+import { kitFileUrl } from './api';
+
+// Logo ou iniciais e cor do agente (lista, menu, foto de contato no celular do simulador) e nome do segmento.
 
 /** Palavras que se repetem nos nomes e não identificam ninguém. */
 const GENERIC = /^(sdr|closer|agente|atendimento|ia|de|da|do|e)$/i;
@@ -20,8 +23,13 @@ function tone(name = '') {
   return TONES[(h >>> 6) % TONES.length];
 }
 
-export function AgentAvatar({ name, size = 40 }: { name?: string; size?: number }) {
+/** Endereço da logo enviada em Configuração > Geral. null = usa as iniciais. */
+export const agentLogoUrl = (key: string, logo?: string | null) => (logo ? kitFileUrl(logo, key) : null);
+
+export function AgentAvatar({ name, logo, size = 40 }: { name?: string; logo?: string | null; size?: number }) {
+  const [broken, setBroken] = useState<string | null>(null); // logo que não carregou: volta para as iniciais
   const [background, color] = tone(name);
+  if (logo && logo !== broken) return <img className="agent-avatar logo-img" src={logo} width={size} height={size} alt="" onError={() => setBroken(logo)} />;
   return (
     <span className="agent-avatar" style={{ width: size, height: size, background, color, fontSize: Math.round(size * 0.38) }} aria-hidden="true">
       {agentInitials(name)}

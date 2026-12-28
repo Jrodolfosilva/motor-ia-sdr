@@ -51,6 +51,8 @@ export function VideoNote({ src }: { src: string }) {
 interface Props {
   /** Define a cor e o ícone do agente no celular. */
   contactName: string;
+  /** Endereço da logo do agente; sem ela, iniciais. */
+  contactLogo?: string | null;
   messages: SimMessage[];
   /** false | 'typing' ("digitando…") | 'recording' ("gravando áudio…"). */
   typing: boolean | 'typing' | 'recording';
@@ -196,7 +198,7 @@ function AnalysisLine({ m }: { m: SimMessage }) {
 /** Mensagem padrão do lead frio quando o agente não define `test_lead.cold_message`. */
 export const COLD_LEAD_DRAFT = 'Olá, gostaria de mais informações';
 
-export default function Phone({ contactName, messages, typing, closed, documents, onSend, onSendFile, onSendAudio, draft, startButton }: Props) {
+export default function Phone({ contactName, contactLogo, messages, typing, closed, documents, onSend, onSendFile, onSendAudio, draft, startButton }: Props) {
   const [text, setText] = useState(draft ?? '');
   useEffect(() => { setText(draft ?? ''); }, [draft]);
   const [picked, setPicked] = useState<File | null>(null);
@@ -254,7 +256,7 @@ export default function Phone({ contactName, messages, typing, closed, documents
 
         <header className="wa-head">
           <WaBack className="wa-back" size={22} />
-          <AgentAvatar name={contactName} size={36} />
+          <AgentAvatar name={contactName} logo={contactLogo} size={36} />
           <div className="wa-contact">
             <strong>{contactName}</strong>
             <small>{typing === 'recording' ? 'gravando áudio…' : typing ? 'digitando…' : 'online'}</small>
@@ -266,7 +268,7 @@ export default function Phone({ contactName, messages, typing, closed, documents
           <div className="wa-crypto">Simulador. Nada aqui é enviado ao WhatsApp.</div>
           {messages.length === 0 && !typing && (
             <div className="wa-intro">
-              <AgentAvatar name={contactName} size={64} />
+              <AgentAvatar name={contactName} logo={contactLogo} size={64} />
               <strong>{contactName}</strong>
               <span>{startButton ? 'Toque em iniciar para receber a primeira mensagem.' : 'Mande uma mensagem como se você fosse o cliente.'}</span>
             </div>

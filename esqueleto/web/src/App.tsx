@@ -11,7 +11,7 @@ import Users from './Users';
 import { UserContext } from './user';
 import { Link, ROUTE_EVENT, goTo, navigate, pathTo, rememberAgent, useRoute, type AgentTab, type Tab } from './route';
 import { PageHead } from './ui';
-import { AgentAvatar } from './agentLook';
+import { AgentAvatar, agentLogoUrl } from './agentLook';
 import { Logo } from './Logo';
 import { InstallButton, OfflineNote } from './install';
 import { WaLogo } from './waIcons';
@@ -137,7 +137,7 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
           {!current && <span className="logo"><Logo /></span>}
           {current && (
             <div className="topbar-agent">
-              <AgentAvatar name={current.name} size={36} />
+              <AgentAvatar name={current.name} logo={agentLogoUrl(current.key, current.logo)} size={36} />
               <strong>{current.name}</strong>
               {agents!.length > 1 && (
                 <>
