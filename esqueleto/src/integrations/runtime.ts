@@ -25,6 +25,7 @@ import { canonicalPhone, samePhone } from './phone';
 import { normalizeApiUrl, sendgreen, sendgreenInbound, validSignature, type Sendgreen, type SendgreenContact, type SendgreenEvent } from './sendgreen';
 import { buildSendgreenContext, inAiStage, sendgreenKnownFields } from './sendgreenLive';
 import { getSecrets, kitKeyByHookToken, maskedSecrets, regenerateHookToken, setSecrets } from './secrets';
+import { logSummary, rowsFromLogs } from './dailyReport';
 import { integrationOf, type InboundMessage, type IntegrationConfig } from './types';
 
 export interface RuntimeDeps {
@@ -788,23 +789,35 @@ export function createRuntime(deps: RuntimeDeps) {
    * Relatório dos últimos N dias (máx. 7, o tempo que o log fica guardado): leads criados no Bitrix
    * × conversas registradas (o lead respondeu? a IA atuou?). Período conta da meia-noite (Brasília): days=1 = só hoje.
    * Leads criados antes do período ficam de fora, mesmo que tenham conversado nele.
+   * Sendgreen (sem Bitrix): a lista são as conversas com movimento no período.
    */
   router.get('/api/agents/:key/integration/report', wrap(async (req, res) => {
     const kitKey = String(req.params.key);
-    await deps.agentFor(kitKey);
+    const { raw } = await deps.agentFor(kitKey);
     const days = Math.min(LIVE_LOG_TTL_DAYS, Math.max(1, Number(req.query.days) || 1));
     // "Zerar a partir de agora" no painel: o relatório conta só depois do clique (nada é apagado)
     const resetRaw = await redis.get(reportResetKey(kitKey));
     const resetAt = resetRaw ? new Date(Number(resetRaw)) : null;
     const dayStart = startOfDayBR(days - 1);
     const since = resetAt && resetAt > dayStart ? resetAt : dayStart;
+    const fromLogs = async (bitrixError: string | null) => {
+      const active = await LiveLogModel.find({ kitKey, lastAt: { $gte: since } }, { messages: 0 }).lean();
+      const rows = rowsFromLogs(active, raw.agent?.crm?.stages ?? []);
+      res.json({
+        source: 'log', days, since, bitrixError, resetAt: since === resetAt ? resetAt : null,
+        totals: {
+          leads: rows.length,
+          replied: rows.filter((r) => r.conversations.some((c) => c.inbound > 0)).length,
+          aiActed: rows.filter((r) => r.conversations.some((c) => c.aiReplies > 0)).length,
+          conversations: active.filter((l) => l.startedAt >= since).length,
+        },
+        leads: rows,
+      });
+    };
+    if (integrationOf(raw)?.channel === 'sendgreen') return fromLogs(null);
     const logs = await LiveLogModel.find({ kitKey, startedAt: { $gte: since } }, { messages: 0 }).sort({ startedAt: -1 }).lean();
-    const summary = (l: (typeof logs)[number]) => ({
-      id: l._id, leadId: l.leadId, leadUrl: l.leadUrl, phone: l.phone, name: l.name, startedAt: l.startedAt, lastAt: l.lastAt,
-      status: l.status, classification: l.classification, stage: l.stage, inbound: l.inbound, aiReplies: l.aiReplies,
-    });
-    const byLead = new Map<string, ReturnType<typeof summary>[]>();
-    for (const l of logs) if (l.leadId) byLead.set(l.leadId, [...(byLead.get(l.leadId) ?? []), summary(l)]);
+    const byLead = new Map<string, ReturnType<typeof logSummary>[]>();
+    for (const l of logs) if (l.leadId) byLead.set(l.leadId, [...(byLead.get(l.leadId) ?? []), logSummary(l)]);
 
     let leads: Record<string, any>[] = [];
     let bitrixError: string | null = null;
@@ -823,6 +836,7 @@ export function createRuntime(deps: RuntimeDeps) {
         stageNames = Object.fromEntries(((st as any).result ?? []).map((s: any) => [String(s.STATUS_ID), String(s.NAME)]));
       } catch (e) { bitrixError = (e as Error).message; }
     } else bitrixError = 'Webhook do Bitrix não salvo.';
+    if (bitrixError) return fromLogs(bitrixError);
 
     const rows = leads.map((l) => {
       const id = String(l.ID);
@@ -839,7 +853,7 @@ export function createRuntime(deps: RuntimeDeps) {
       };
     });
     res.json({
-      days, since, bitrixError, resetAt: since === resetAt ? resetAt : null,
+      source: 'bitrix', days, since, bitrixError, resetAt: since === resetAt ? resetAt : null,
       totals: {
         leads: rows.length,
         replied: rows.filter((r) => r.conversations.some((c) => c.inbound > 0)).length,

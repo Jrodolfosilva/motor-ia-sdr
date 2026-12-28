@@ -328,6 +328,8 @@ export interface PerformanceLead {
 export interface PerformanceReport { from: string; to: string; crmError: string | null; leads: PerformanceLead[] }
 
 export interface LiveReport {
+  /** 'bitrix' = leads criados no Bitrix no período; 'log' = conversas com movimento (Sendgreen, ou Bitrix sem resposta). */
+  source?: 'bitrix' | 'log';
   days: number; since: string; bitrixError: string | null;
   /** Relatório zerado no painel: conta só a partir daqui. */
   resetAt?: string | null;

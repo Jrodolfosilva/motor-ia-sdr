@@ -61,6 +61,7 @@ export function LiveReport({ agentKey }: { agentKey: string }) {
   };
   useEffect(() => { load(); }, [agentKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const log = rep?.source === 'log';
   const leads = (rep?.leads ?? []).filter((l) => !onlyAi || l.conversations.some((c) => c.aiReplies > 0));
 
   const reset = async () => {
@@ -76,7 +77,11 @@ export function LiveReport({ agentKey }: { agentKey: string }) {
   return (
     <>
       <h2>Conversas do dia</h2>
-      <p className="muted">Só leads criados no Bitrix no período (desde a meia-noite) × conversas que o motor registrou. Leads de outros dias ficam de fora. O log some 7 dias depois da última mensagem.</p>
+      <p className="muted">
+        {!rep ? (err ? '' : 'Carregando…') : log
+          ? 'Conversas com mensagem no período (desde a meia-noite), inclusive as que começaram antes. O histórico some 7 dias depois da última mensagem.'
+          : 'Só leads criados no Bitrix no período (desde a meia-noite) × conversas que o motor registrou. Leads de outros dias ficam de fora. O log some 7 dias depois da última mensagem.'}
+      </p>
       <div className="int-actions">
         <select value={days} onChange={(e) => { const d = Number(e.target.value); setDays(d); load(d); }}>
           {[1, 2, 3, 7].map((d) => <option key={d} value={d}>{d === 1 ? 'Hoje' : d === 2 ? 'Hoje e ontem' : `Últimos ${d} dias`}</option>)}
@@ -92,24 +97,25 @@ export function LiveReport({ agentKey }: { agentKey: string }) {
         </p>
       )}
       {err && <p className="error">{err}</p>}
-      {rep?.bitrixError && <p className="error">Bitrix: {rep.bitrixError} (mostrando só o log)</p>}
+      {rep?.bitrixError && <p className="error">Bitrix: {rep.bitrixError} (mostrando só as conversas registradas)</p>}
       {rep && (
         <div className="log-totals">
-          <div><strong>{rep.totals.leads}</strong><small>leads no Bitrix</small></div>
+          <div><strong>{rep.totals.leads}</strong><small>{log ? 'contatos com conversa' : 'leads no Bitrix'}</small></div>
           <div><strong>{rep.totals.replied}</strong><small>responderam</small></div>
           <div><strong>{rep.totals.aiActed}</strong><small>IA atuou</small></div>
-          <div><strong>{rep.totals.conversations}</strong><small>conversas no log</small></div>
+          <div><strong>{rep.totals.conversations}</strong><small>{log ? 'conversas novas' : 'conversas no log'}</small></div>
         </div>
       )}
+      {rep && !leads.length && <p className="empty">{onlyAi ? 'Nenhuma conversa com atuação da IA no período.' : 'Nada no período.'}</p>}
       {!!leads.length && (
         <div className="crm-table">
           {leads.map((l) => (
-            <div key={l.leadId} className="log-row">
+            <div key={l.leadId || l.phone} className="log-row">
               <span className="crm-event">
                 <strong>
-                  {l.name || '(sem nome)'} {l.leadUrl ? <a href={l.leadUrl} target="_blank" rel="noreferrer">lead #{l.leadId}</a> : `#${l.leadId}`}
+                  {l.name || '(sem nome)'} {l.leadUrl ? <a href={l.leadUrl} target="_blank" rel="noreferrer">lead #{l.leadId}</a> : l.leadId && `#${l.leadId}`}
                 </strong>
-                <small>{l.phone ?? 'Sem telefone'}, entrou {fmt(l.createdAt)}. Etapa no Bitrix: {l.bitrixStage}</small>
+                <small>{l.phone ?? 'Sem telefone'}, {log ? 'conversa iniciada' : 'entrou'} {fmt(l.createdAt)}.{l.bitrixStage && ` ${log ? 'Última etapa vista pela IA' : 'Etapa no Bitrix'}: ${l.bitrixStage}`}</small>
               </span>
               {l.conversations.length
                 ? l.conversations.map((c) => <ConvRow key={c.id} agentKey={agentKey} c={c} />)
