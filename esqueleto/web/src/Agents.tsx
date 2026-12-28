@@ -160,7 +160,7 @@ export default function Agents({ onChanged }: {
 
       {admin && <Overview agents={agents} />}
 
-      <section className="card">
+      <section className="card roster-card">
       <div className="filters">
         <label className="search">
           <Search size={16} />
@@ -173,7 +173,7 @@ export default function Agents({ onChanged }: {
           <option value="model">Modelos</option>
         </select>
       </div>
-      {sorted.length === 0 ? <p className="empty">Nenhum agente com esse filtro.</p> : <table className="roster">
+      {sorted.length === 0 ? <p className="empty">Nenhum agente com esse filtro.</p> : <table className="roster agents">
         <thead>
           <tr>
             <th>Agente</th><th>Atendimento</th>

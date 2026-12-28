@@ -142,7 +142,7 @@ export default function Users() {
         </section>
       )}
 
-      <section className="card">
+      <section className="card roster-card">
       <table className="roster users">
         <thead><tr><th>Pessoa</th><th>Perfil</th><th>Agentes</th><th>Último acesso</th><th><span className="sr-only">Ações</span></th></tr></thead>
         <tbody>

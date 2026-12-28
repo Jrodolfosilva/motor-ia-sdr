@@ -884,6 +884,28 @@ a.wa-file { color: inherit; text-decoration: none; }
   .r-actions { display: flex; align-items: center; gap: 8px; }
   .r-actions > * { margin: 0; }
   .r-actions > .btn { flex: 1; }
+
+  /* listas: cada item é um card solto sobre o fundo da tela */
+  .roster-card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .roster-card .filters { margin-bottom: 12px; }
+  .roster-card .search input, .roster-card .filters select { background-color: var(--surface); }
+  .roster-card > .empty { padding: 18px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+  .roster-card .roster tbody { display: grid; gap: 12px; }
+  .roster-card .roster tr, .roster-card .roster tr:first-child { position: relative; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+
+  /* agente: nome em cima, um dado por linha (rótulo à esquerda, valor à direita), botões embaixo */
+  .roster.agents tr { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .roster.agents .r-name { padding: 0 44px 12px 0; overflow-wrap: anywhere; }
+  .roster.agents td[data-label] { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; min-height: 48px; border-top: 1px dashed var(--border); }
+  .roster.agents td[data-label]::before { margin: 0; font-size: 13px; }
+  .roster.agents .r-live { padding: 6px 0; }
+  .roster.agents .r-live::before { align-self: end; }
+  .roster.agents .r-live .switch { grid-area: 1 / 2 / span 2; }
+  .roster.agents .r-live small { grid-column: 1; align-self: start; margin: 0; }
+  .roster.agents .r-live .r-fail { grid-column: 1 / -1; max-width: none; margin-top: 4px; }
+  .roster.agents .switch, .roster.agents .test-link { flex-direction: row-reverse; }
+  .roster.agents .r-actions { padding-top: 12px; border-top: 1px dashed var(--border); }
+  .roster.agents .more { position: absolute; top: 12px; right: 8px; }
   .rep-period { display: grid; grid-template-columns: 1fr auto 1fr; }
   .rep-period > select { grid-column: 1 / -1; }
   .rep-period > input[type=date] { width: 100%; }
