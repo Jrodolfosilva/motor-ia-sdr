@@ -4,6 +4,7 @@
 //   GET|POST /hooks/bitrix/:hook/lead  ← robô "Webhook" do Bitrix (?id={{ID}}) ou webhook de saída ONCRMLEADADD
 //   GET  /pub/f/:exp/:sig/*key         ← arquivo público temporário (mídia que o Fale Fácil baixa para enviar)
 //   /api/agents/:key/integration/...   ← painel (admin): segredos, teste, catálogo do Bitrix, conversas
+import type { AgentError } from '../push/push';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import express from 'express';
 import { createSession, deleteSession, type Session, type SimMessage } from '../adapters/simulator';
@@ -37,6 +38,8 @@ export interface RuntimeDeps {
   /** Recalcula o próximo follow-up e grava/publica a sessão. */
   afterSend(s: Session): Promise<void>;
   transcribe(kitKey: string, audio: Buffer, mime: string): Promise<{ text: string | null; seconds?: number | null; model?: string }>;
+  /** Notificação no celular quando a IA dá erro numa conversa real. */
+  pushError?(e: AgentError): Promise<void>;
 }
 
 /** O Fale Fácil posta a mídia no chat do Bitrix uns segundos depois do webhook: tenta algumas vezes. */
@@ -167,6 +170,14 @@ export function createRuntime(deps: RuntimeDeps) {
     }
   }
 
+  /** Notificação no celular de quem ligou os avisos no painel. Em segundo plano: não atrasa o atendimento. */
+  function pushError(kitKey: string, phone: string, reason: string, status = ''): void {
+    if (!deps.pushError) return;
+    deps.agentFor(kitKey)
+      .then(({ raw }) => deps.pushError!({ kitKey, agentName: raw.agent?.name ?? kitKey, phone, reason, status }))
+      .catch((e) => console.error(`[push ${kitKey}]`, e));
+  }
+
   /** Card numa etapa da IA → EM ATENDIMENTO (stage_map.em_atendimento), com comentário. true = moveu. */
   async function moveToTeam(bx: Bitrix, cfg: IntegrationConfig, leadId: string, note: string, lead?: Record<string, any> | null): Promise<boolean> {
     const target = cfg.stage_map.em_atendimento;
@@ -209,6 +220,7 @@ export function createRuntime(deps: RuntimeDeps) {
         }
         await deps.afterSend(s);
       }
+      pushError(live.kitKey, s.phone, reason, status);
       const link = leadId && live.portal ? `${live.portal}/crm/lead/details/${leadId}/` : leadId ? `Lead ${leadId}` : '';
       await sendAlert(live.kitKey, cfg, [`❌ Erro na conversa com ${s.phone}`, reason, status, link].filter(Boolean).join('\n'), `conv:${s.phone}`);
       return !!leadId;
@@ -225,6 +237,7 @@ export function createRuntime(deps: RuntimeDeps) {
     const s = phone ? await deps.sessions.get(liveSessionId(kitKey, phone)).catch(() => null) : null;
     if (s?.live) { await reportFailure(s, `Erro ao receber a mensagem: ${why}`); return; }
     const cfg = integrationOf((await deps.agentFor(kitKey)).raw);
+    pushError(kitKey, phone, oneLine(why), 'A mensagem não foi respondida.');
     if (cfg) await sendAlert(kitKey, cfg, `❌ Erro ao receber mensagem de ${phone}\n${oneLine(why)}`, `in:${phone}`);
   }
 

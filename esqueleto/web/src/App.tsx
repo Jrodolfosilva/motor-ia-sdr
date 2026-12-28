@@ -11,6 +11,7 @@ import Users from './Users';
 import { UserContext } from './user';
 import { Link, ROUTE_EVENT, goTo, navigate, pathTo, rememberAgent, useRoute, type AgentTab, type Tab } from './route';
 import { PageHead } from './ui';
+import { NotifyButton, forgetDevice } from './notify';
 import { AgentAvatar, agentLogoUrl } from './agentLook';
 import { Logo } from './Logo';
 import { InstallButton, OfflineNote } from './install';
@@ -41,7 +42,7 @@ export default function App() {
   if (!user) return <Login onLogin={setUser} />;
   return (
     <UserContext.Provider value={user}>
-      <Panel user={user} onLogout={() => { api.logout().finally(() => { navigate(pathTo('agents')); setUser(null); }); }} />
+      <Panel user={user} onLogout={() => { forgetDevice().then(() => api.logout()).finally(() => { navigate(pathTo('agents')); setUser(null); }); }} />
     </UserContext.Provider>
   );
 }
@@ -120,7 +121,7 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
             </div>
           )}
         </nav>
-        <InstallButton />
+        <div className="side-actions"><NotifyButton /><InstallButton /></div>
         <div className="sidebar-user">
           <AgentAvatar name={user.name} size={36} />
           <span>

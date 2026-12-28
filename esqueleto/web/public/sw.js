@@ -14,6 +14,27 @@ self.addEventListener('activate', (e) => {
     .then(() => self.clients.claim()));
 });
 
+// Aviso de erro da IA: chega mesmo com o painel fechado.
+self.addEventListener('push', (e) => {
+  let m = {};
+  try { m = e.data.json(); } catch { /* sem conteúdo */ }
+  e.waitUntil(self.registration.showNotification(m.title || 'Hub IA', {
+    body: m.body || '', tag: m.tag || 'hub-ia', renotify: true, icon: '/icon-192.png', lang: 'pt-BR', data: { url: m.url || '/agentes' },
+  }));
+});
+
+// Tocou no aviso: usa o painel já aberto (ele pergunta antes de sair de uma edição não salva) ou abre um.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = e.notification.data?.url || '/agentes';
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(async (all) => {
+    const open = all.find((c) => /^\/($|agentes|usuarios)/.test(new URL(c.url).pathname));
+    if (!open) return self.clients.openWindow(url);
+    await open.focus();
+    open.postMessage({ goTo: url });
+  }));
+});
+
 /** Nome do arquivo tem hash do conteúdo: o que está guardado nunca fica velho. */
 async function asset(request) {
   const cache = await caches.open(CACHE);

@@ -152,8 +152,11 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 }
 .backdrop { display: none; }
 .offline { position: sticky; top: var(--topbar-h); z-index: 20; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 16px; background: var(--warning-bg); color: var(--warning); font-weight: 600; }
-.install { width: 100%; margin-top: auto; }
-.install + .sidebar-user { margin-top: 0; }
+.install { width: 100%; }
+.install.on svg { color: var(--brand); }
+.side-actions { display: grid; gap: 8px; margin-top: auto; }
+.side-actions:empty { display: none; }
+.side-actions:not(:empty) + .sidebar-user { margin-top: 0; }
 .main { padding: 20px clamp(16px, 4vw, 64px) 64px; display: flex; flex-direction: column; gap: 20px; max-width: 1660px; margin: 0 auto; }
 .main > div { min-width: 0; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }

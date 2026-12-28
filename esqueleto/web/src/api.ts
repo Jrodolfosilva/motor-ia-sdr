@@ -614,5 +614,9 @@ export const api = {
   setUserPassword: (id: string, password: string) =>
     req<{ user: PanelUser }>(`/api/users/${encodeURIComponent(id)}/password`, { password }, 'PUT').then((r) => r.user),
   deleteUser: (id: string) => req<{ ok: true }>(`/api/users/${encodeURIComponent(id)}`, undefined, 'DELETE'),
+  pushKey: () => req<{ key: string }>('/api/push/key').then((r) => r.key),
+  pushSubscribe: (subscription: PushSubscriptionJSON) => req<{ ok: true }>('/api/push/subscribe', { subscription }),
+  pushUnsubscribe: (endpoint: string) => req<{ ok: true }>('/api/push/unsubscribe', { endpoint }),
+  pushTest: (endpoint: string) => req<{ ok: true }>('/api/push/test', { endpoint }),
   getPublicAgent: (token: string) => req<PublicAgent>(`/api/public/agent?t=${encodeURIComponent(token)}`),
 };

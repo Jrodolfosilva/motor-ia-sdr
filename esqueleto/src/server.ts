@@ -34,6 +34,7 @@ import { usersRouter } from './auth/users';
 import { openingTemplate, openWithTemplate } from './engine/templates';
 import { agentActivity } from './adapters/agentActivity';
 import { createRuntime } from './integrations/runtime';
+import { pushAgentError, pushRouter } from './push/push';
 import { missingToEnable } from './integrations/ready';
 import { deleteSecrets, getSecrets } from './integrations/secrets';
 import { integrationOf } from './integrations/types';
@@ -105,6 +106,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/agents', agentGuard);
 app.use('/api/cost', requireAdmin);
 app.use('/api/users', requireAdmin, usersRouter);
+app.use('/api/push', pushRouter);
 // conversas: painel (logado) ou visitante do link público; prompts/logs só para quem está logado
 app.use('/api/sessions', async (req, _res, next) => { try { await currentUser(req); next(); } catch (e) { next(e); } });
 const userOf = (req: express.Request) => (req as any)._authUser as AuthUser | null | undefined;
@@ -692,6 +694,7 @@ app.post('/api/sessions/:id/messages', async (req, res) => {
 // ---------- Integração (WhatsApp Fale Fácil + CRM Bitrix): conversas reais ----------
 
 const runtime = createRuntime({
+  pushError: pushAgentError,
   agentFor,
   sessions: sessionRepo,
   baseContext,
