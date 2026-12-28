@@ -1,3 +1,4 @@
+import { NO_EMOJI_RULE, stripEmojis } from '../emojis';
 import { modelFor, type Agent, type CallLog, type ChatMessage, type LlmProvider, type MediaItem, type ToolDef } from '../types';
 import { RequiredFieldsStatus, type RoteiroProgress } from '../rules/requiredFields';
 import { faqPickLine, type FaqPick } from '../faq';
@@ -256,6 +257,8 @@ ${lines}`);
   }
 
   parts.push(NO_NAME_RULE);
+  // sem emojis: os exemplos do prompt também saem limpos, senão a IA copia
+  if (agent.no_emojis) return `${stripEmojis(parts.join('\n\n'))}\n\n${NO_EMOJI_RULE}`;
   return parts.join('\n\n');
 }
 

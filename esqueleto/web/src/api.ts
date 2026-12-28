@@ -414,6 +414,8 @@ export interface KitFile {
     /** Dias (0 = domingo) e horário de Brasília em que o follow-up pode sair. Vazio = a qualquer hora. */
     followup_hours?: { days: number[]; start: string; end: string } | null;
     bubble_delay?: BubbleDelay | null;
+    /** Nenhuma mensagem sai com emoji. */
+    no_emojis?: boolean;
     reception?: Reception | null;
     explanation?: ExplanationModule | null;
     guardrails?: Guardrails | null;

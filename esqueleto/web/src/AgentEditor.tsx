@@ -520,6 +520,10 @@ export default function AgentEditor({ agentKey, sub, onSaved, view = 'config' }:
                   </div>
                 );
               })()}
+              <label className="f-check">
+                <input type="checkbox" checked={!!a.no_emojis} onChange={(e) => setAgent({ no_emojis: e.target.checked })} />
+                Não usar emojis (vale para a IA e para os textos prontos, inclusive follow-up)
+              </label>
               <Area
                 label="Palavras que chamam a equipe (uma por linha)"
                 rows={6}

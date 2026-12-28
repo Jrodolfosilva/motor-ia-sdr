@@ -197,9 +197,9 @@
         "Grosseria ou provocação: responda com calma, sem revidar. Se continuar, ofereça seguir com a equipe.",
         "Nunca fale mal de concorrentes nem compare marcas."
       ],
-      "video_reply": "Não consigo abrir vídeo por aqui 😅 Me conta por texto ou áudio?",
-      "audio_fail_reply": "Não consegui ouvir seu áudio direitinho 😅 Pode mandar de novo ou escrever?",
-      "file_fail_reply": "Não consegui abrir esse arquivo por aqui 😅 A equipe confere depois. Pode me responder por texto?",
+      "video_reply": "Não consigo abrir vídeo por aqui. Me conta por texto ou áudio?",
+      "audio_fail_reply": "Não consegui ouvir seu áudio direitinho. Pode mandar de novo ou escrever?",
+      "file_fail_reply": "Não consegui abrir esse arquivo por aqui. A equipe confere depois. Pode me responder por texto?",
       "file_fail_action": "reply"
     },
     "reception": {
@@ -210,7 +210,7 @@
           {
             "kind": "text",
             "enabled": true,
-            "text": "Oi, tudo bem? 😊 Aqui é da FloorFlex!"
+            "text": "Oi, tudo bem? Aqui é da FloorFlex!"
           }
         ]
       },
@@ -220,7 +220,7 @@
           {
             "kind": "text",
             "enabled": true,
-            "text": "Oi, tudo bem? 😊 Aqui é da FloorFlex!"
+            "text": "Oi, tudo bem? Aqui é da FloorFlex!"
           }
         ]
       }
@@ -239,10 +239,11 @@
       "variants": [],
       "at_start": true
     },
-    "fallback_message": "Só um instante, tive uma instabilidade aqui - já te respondo 🙏",
+    "no_emojis": true,
+    "fallback_message": "Só um instante, tive uma instabilidade aqui - já te respondo.",
     "fallback_action": "handoff",
-    "handoff_message": "Perfeito! 🙌 Já passei tudo para o nosso time comercial, e eles seguem com você por aqui.",
-    "handoff_message_early": "Certo! Já avisei a nossa equipe, e eles seguem com você por aqui 😊",
+    "handoff_message": "Perfeito! Já passei tudo para o nosso time comercial, e eles seguem com você por aqui.",
+    "handoff_message_early": "Certo! Já avisei a nossa equipe, e eles seguem com você por aqui.",
     "disqualify_message": null,
     "handoff_keywords": [
       "falar com atendente",
@@ -362,19 +363,19 @@
       {
         "step": 1,
         "delay_minutes": 30,
-        "message": "Oi! Conseguiu ver minha mensagem? 😊",
+        "message": "Oi! Conseguiu ver minha mensagem?",
         "is_active": true
       },
       {
         "step": 2,
         "delay_minutes": 90,
-        "message": "Se ainda quiser o orçamento, é só me responder por aqui que a gente dá sequência 😉",
+        "message": "Se ainda quiser o orçamento, é só me responder por aqui que a gente dá sequência.",
         "is_active": true
       },
       {
         "step": 3,
         "delay_minutes": 240,
-        "message": "Vou deixar seu atendimento em aberto por aqui, tá? Quando puder, é só me chamar que a gente continua 🙌",
+        "message": "Vou deixar seu atendimento em aberto por aqui, tá? Quando puder, é só me chamar que a gente continua.",
         "is_active": true
       }
     ],

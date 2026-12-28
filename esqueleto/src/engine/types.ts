@@ -392,6 +392,8 @@ export interface Agent {
   log_executions: boolean;
   /** Ritmo dos balões: "digitando…" + pausa antes de cada um. Ausente = padrão (2 a 6s). */
   bubble_delay?: BubbleDelay | null;
+  /** Nenhuma mensagem sai com emoji (IA e textos prontos). Templates da Meta não mudam. */
+  no_emojis?: boolean;
   /** Templates da Meta cadastrados (abertura e follow-up fora da janela de 24h). */
   templates?: WhatsAppTemplate[];
   /** Template que abre a conversa (lead de formulário). null = abre com a recepção normal. */

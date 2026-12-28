@@ -1,5 +1,6 @@
 // Orquestrador único. Mesmo código para simulador (Fase 1) e WhatsApp (Fase 2):
 // só mudam os adapters em TurnContext. Ver docs/02-fluxo-do-turno.md.
+import { outgoingText } from './emojis';
 import type {
   Agent, ChatMessage, ClassificationLabel, HandoffReason, MediaAnalysis, ReceptionMessage, StoredMessage, TurnContext,
 } from './types';
@@ -378,6 +379,7 @@ export function coldOpeningQuestion(
  */
 export async function sendBubbles(ctx: TurnContext, bubbles: string[], abortIfInboundChangedFrom: string | null): Promise<boolean> {
   const { channel, store, pipeline, agent } = ctx;
+  bubbles = bubbles.map((b) => outgoingText(agent, b)).filter((b) => b.trim());
   const cfg = agent.bubble_delay ?? DEFAULT_BUBBLE_DELAY;
   const interrupted = async () =>
     abortIfInboundChangedFrom !== null && (await store.lastInboundId()) !== abortIfInboundChangedFrom;
@@ -531,7 +533,7 @@ async function sendLibraryMedia(ctx: TurnContext, ids: string[]): Promise<void> 
   for (const item of [...ctx.agent.kit.media_library, ...productMediaFor(ctx.agent, ids)]) {
     if (!ids.includes(item.id) || sent.has(item.id)) continue;
     try {
-      await ctx.channel.sendMedia(item);
+      await ctx.channel.sendMedia(item.caption ? { ...item, caption: outgoingText(ctx.agent, item.caption) } : item);
       sent.add(item.id);
     } catch { /* pula item com erro */ }
   }

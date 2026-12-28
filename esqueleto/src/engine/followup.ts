@@ -3,6 +3,7 @@
 // documento) e usa a sequência daquela etapa (ou a padrão do agente). Cada passo espera `delay_minutes`
 // desde a última mensagem da conversa. Esgotou (passos + espera final) → marco "sem_resposta" no CRM.
 // Quem chama decide QUANDO (servidor: varredura periódica); aqui fica o "o quê".
+import { outgoingText } from './emojis';
 import { fireCrm } from './crm';
 import { findTemplate } from './templates';
 import { RequiredFieldsStatus } from './rules/requiredFields';
@@ -114,7 +115,7 @@ export async function runFollowup(ctx: TurnContext, due: FollowupDue): Promise<v
     const tpl = findTemplate(ctx.agent, step.template_id);
     if (free) {
       await pipeline.emitEvent({ kind: 'info', message: label });
-      await channel.sendText(renderFollowup(step.message, known));
+      await channel.sendText(outgoingText(ctx.agent, renderFollowup(step.message, known)));
     } else if (tpl && channel.sendTemplate) {
       await pipeline.emitEvent({ kind: 'info', message: `${label} (fora da janela de 24h: template ${tpl.name})` });
       await channel.sendTemplate(tpl, known);

@@ -59,6 +59,7 @@ function kitToAgent(raw: Record<string, any>, apiKey: string): Agent {
     followup_steps: a.followup_steps ?? [], followup_confirmation: a.followup_confirmation ?? null, form_confirmation: a.form_confirmation ?? null, followup_final_wait_minutes: a.followup_final_wait_minutes, followup_hours: a.followup_hours ?? null,
     log_executions: true,
     bubble_delay: a.bubble_delay ?? null,
+    no_emojis: a.no_emojis === true,
     templates: a.templates ?? [],
     opening_template_id: a.opening_template_id ?? null,
   };
