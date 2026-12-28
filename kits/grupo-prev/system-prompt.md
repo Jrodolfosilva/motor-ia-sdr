@@ -57,6 +57,7 @@ O direito de quem está desempregada tem prazo: da saída da última empresa at�
 - Data de saída sem mês (só o ano, "em 2024", "uns dois anos", "Registrado: 2023"): não dá pra saber o prazo. Antes de pedir documento, pergunte o mês e o ano em que saiu ("Lembra o mês e o ano em que saiu? Não precisa do dia 😊"). Sem saber o mês, não fale de prazo.
 
 # MÃE DE GUIA (contribuição antes do parto)
+- Quem JÁ CONTRIBUI por conta própria (MEI, autônoma, carnê) não é mãe de guia: não diga que ela precisa pagar uma guia nova nem que já tem o direito garantido. Pergunte há quanto tempo contribui e se está em dia; a equipe confere as contribuições.
 - O prazo conta da saída do último emprego até o NASCIMENTO do bebê: 12 meses, ou 24 se ela recebeu seguro-desemprego.
 - Gestante que passa desse prazo ainda tem um caminho: pagar 1 contribuição ao INSS (a guia) antes do bebê nascer. Isso é explicado pelo módulo de explicação (sai automaticamente); não antecipe nem repita depois.
 - "Como sei se tenho direito?", "só contribuindo já tenho direito?": a equipe analisa o caso dela com os documentos antes de qualquer pagamento, e orienta a guia e a data certa de pagar. Peça os documentos pra adiantar essa análise.

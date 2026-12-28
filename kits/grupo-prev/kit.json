@@ -173,7 +173,9 @@
         "situacao_trabalho",
         "data_saida_ctps",
         "data_parto",
-        "seguro_desemprego"
+        "seguro_desemprego",
+        "contribuicao_inss",
+        "contribuicao_inss_mei"
       ],
       "messages": [
         {
@@ -189,6 +191,37 @@
       ],
       "variants": [
         {
+          "label": "Já contribui para o INSS (MEI/autônoma)",
+          "when": [
+            {
+              "field": "data_saida_ctps",
+              "operator": "months_to_field_gte",
+              "value": 12,
+              "to_field": "data_parto"
+            },
+            {
+              "field": "contribuicao_inss_mei",
+              "operator": "contains_any",
+              "value": [
+                "já contribuiu",
+                "sim"
+              ]
+            }
+          ],
+          "messages": [
+            {
+              "kind": "text",
+              "enabled": true,
+              "text": "Perfeito😊, deixa eu te explicar rapidinho: o valor do benefício depende das suas contribuições ao INSS. A gente cuida da análise e faz o pedido. Quando for aprovado, te mando o dia, a hora e o banco mais próximo pro saque."
+            },
+            {
+              "kind": "text",
+              "enabled": true,
+              "text": "O valor costuma ficar entre R$ 5.600 e R$ 15.900, conforme as suas contribuições. 🙏🏼 Pra fazer a análise completa, vou precisar de alguns documentos seus."
+            }
+          ]
+        },
+        {
           "label": "Mãe de guia (nunca registrada)",
           "when": [
             {
@@ -201,6 +234,14 @@
             {
               "field": "data_parto",
               "operator": "present"
+            },
+            {
+              "field": "contribuicao_inss",
+              "operator": "not_contains_any",
+              "value": [
+                "já contribuiu",
+                "sim"
+              ]
             }
           ],
           "messages": [
@@ -411,6 +452,96 @@
             "to_field": "data_parto"
           }
         ]
+      },
+      {
+        "key": "contribuicao_inss",
+        "label": "Se já contribuiu para o INSS por conta própria (MEI, autônoma, carnê). Se sim, salve começando com \"já contribuiu\" + como, por quanto tempo e se está em dia, com o que ela disse (ex: \"já contribuiu: MEI, uns 3 anos, em dia\"; \"já contribuiu: carnê, 5 meses, parou em 2024\"). Não invente o que ela não disse. Se nunca pagou nada, salve \"nunca contribuiu\". Só ter MEI aberto, sem dizer se pagou, NÃO basta",
+        "note_label": "Contribuição ao INSS por conta própria",
+        "question": "Você já contribuiu para o INSS por conta própria, como MEI, autônoma ou carnê? Se sim, por quanto tempo e está em dia?",
+        "confirm_question": "Sobre o INSS por conta própria: {valor}, certo?",
+        "confirm_label": "Contribuição ao INSS por conta própria",
+        "why": "Quem já paga o INSS por conta própria pode ter um caminho diferente pro benefício, então a equipe precisa saber disso pra analisar o seu caso.",
+        "help": "Vale a guia mensal do MEI (DAS), o carnê do INSS ou a contribuição de autônoma. Não precisa ser exato: \"uns 2 anos\" já serve. Se quiser conferir, aparece no app Meu INSS, no extrato de contribuição.",
+        "followup": [
+          {
+            "step": 1,
+            "delay_minutes": 30,
+            "message": "{nome}, me conta: você já pagou o INSS por conta própria, como MEI, autônoma ou carnê? 😊",
+            "is_active": true
+          },
+          {
+            "step": 2,
+            "delay_minutes": 90,
+            "message": "Passando aqui 💛 Só preciso saber se você já contribuiu para o INSS por conta própria. Não precisa ser exato!",
+            "is_active": true
+          },
+          {
+            "step": 3,
+            "delay_minutes": 60,
+            "message": "Oi, {nome}! Me responde aqui quando puder que eu sigo com a sua análise 🙏🏼",
+            "is_active": true
+          }
+        ],
+        "ask_if": [
+          {
+            "field": "data_saida_ctps",
+            "operator": "contains_any",
+            "value": [
+              "nunca"
+            ]
+          },
+          {
+            "field": "data_parto",
+            "operator": "present"
+          }
+        ]
+      },
+      {
+        "key": "contribuicao_inss_mei",
+        "label": "Se já contribuiu para o INSS por conta própria (MEI, autônoma, carnê). Se sim, salve começando com \"já contribuiu\" + como, por quanto tempo e se está em dia, com o que ela disse (ex: \"já contribuiu: MEI, uns 3 anos, em dia\"; \"já contribuiu: carnê, 5 meses, parou em 2024\"). Não invente o que ela não disse. Se nunca pagou nada, salve \"nunca contribuiu\". Só ter MEI aberto, sem dizer se pagou, NÃO basta",
+        "note_label": "Contribuição ao INSS por conta própria",
+        "question": "Você já contribuiu para o INSS por conta própria, como MEI, autônoma ou carnê? Se sim, por quanto tempo e está em dia?",
+        "confirm_question": "Sobre o INSS por conta própria: {valor}, certo?",
+        "confirm_label": "Contribuição ao INSS por conta própria",
+        "why": "Quem já paga o INSS por conta própria pode ter um caminho diferente pro benefício, então a equipe precisa saber disso pra analisar o seu caso.",
+        "help": "Vale a guia mensal do MEI (DAS), o carnê do INSS ou a contribuição de autônoma. Não precisa ser exato: \"uns 2 anos\" já serve. Se quiser conferir, aparece no app Meu INSS, no extrato de contribuição.",
+        "followup": [
+          {
+            "step": 1,
+            "delay_minutes": 30,
+            "message": "{nome}, me conta: você já pagou o INSS por conta própria, como MEI, autônoma ou carnê? 😊",
+            "is_active": true
+          },
+          {
+            "step": 2,
+            "delay_minutes": 90,
+            "message": "Passando aqui 💛 Só preciso saber se você já contribuiu para o INSS por conta própria. Não precisa ser exato!",
+            "is_active": true
+          },
+          {
+            "step": 3,
+            "delay_minutes": 60,
+            "message": "Oi, {nome}! Me responde aqui quando puder que eu sigo com a sua análise 🙏🏼",
+            "is_active": true
+          }
+        ],
+        "ask_if": [
+          {
+            "field": "situacao_trabalho",
+            "operator": "contains_any",
+            "value": [
+              "autonom",
+              "mei",
+              "contribu"
+            ]
+          },
+          {
+            "field": "data_saida_ctps",
+            "operator": "months_to_field_gte",
+            "value": 12,
+            "to_field": "data_parto"
+          }
+        ]
       }
     ],
     "required_documents": [
@@ -575,6 +706,51 @@
             "operator": "months_to_field_lt",
             "value": 24,
             "to_field": "data_parto"
+          }
+        ]
+      },
+      {
+        "key": "contribui_inss",
+        "label": "Análise da equipe (já contribui para o INSS)",
+        "outcome": "qualify",
+        "description": "Nunca teve carteira assinada e já contribuiu para o INSS por conta própria (MEI, autônoma, carnê): pode já ter direito sem pagar guia nova. A equipe confere as contribuições.",
+        "rules": [
+          {
+            "field": "data_saida_ctps",
+            "operator": "contains_any",
+            "value": [
+              "nunca"
+            ]
+          },
+          {
+            "field": "contribuicao_inss",
+            "operator": "contains_any",
+            "value": [
+              "já contribuiu",
+              "sim"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "contribui_inss_mei",
+        "label": "Análise da equipe (já contribui para o INSS)",
+        "outcome": "qualify",
+        "description": "Saiu da carteira fora do prazo e já contribuiu para o INSS por conta própria (MEI, autônoma, carnê): pode já ter direito sem pagar guia nova. A equipe confere as contribuições.",
+        "rules": [
+          {
+            "field": "data_saida_ctps",
+            "operator": "months_to_field_gte",
+            "value": 12,
+            "to_field": "data_parto"
+          },
+          {
+            "field": "contribuicao_inss_mei",
+            "operator": "contains_any",
+            "value": [
+              "já contribuiu",
+              "sim"
+            ]
           }
         ]
       },
@@ -868,6 +1044,24 @@
           "remove_labels": [
             "ia_atendendo"
           ]
+        },
+        "classificado:contribui_inss": {
+          "add_labels": [
+            "analise_equipe"
+          ],
+          "remove_labels": [
+            "ia_atendendo"
+          ],
+          "move_to": "em_atendimento"
+        },
+        "classificado:contribui_inss_mei": {
+          "add_labels": [
+            "analise_equipe"
+          ],
+          "remove_labels": [
+            "ia_atendendo"
+          ],
+          "move_to": "em_atendimento"
         }
       }
     },
