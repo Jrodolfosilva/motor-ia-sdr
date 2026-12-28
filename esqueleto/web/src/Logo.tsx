@@ -1,4 +1,4 @@
-// Marca do painel (menu e login).
+// Marca do painel (topo do celular e login).
 import { MessageCircle } from 'lucide-react';
 
 export function Logo() {

@@ -134,7 +134,6 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
   return (
     <div className={`shell${menuOpen ? ' menu-open' : ''}`}>
       <aside className="sidebar">
-        <a className="logo" href={`#${HASH.agents}`} onClick={(e) => go(e, 'agents')}><Logo /></a>
         <nav className="sidenav" aria-label="Menu principal">
           {current && (
             <div className="sidenav-group">
