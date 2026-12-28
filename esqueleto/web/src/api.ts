@@ -572,6 +572,8 @@ export const api = {
   getAgent: (key: string) => req<AgentConfig>(`/api/agents/${encodeURIComponent(key)}`),
   saveAgent: (key: string, kit: KitFile, system_prompt: string) =>
     req<AgentConfig>(`/api/agents/${encodeURIComponent(key)}`, { kit, system_prompt }, 'PUT'),
+  /** Liga/desliga o atendimento de clientes reais. */
+  setLive: (key: string, enabled: boolean) => req<{ live: AgentSummary['live'] }>(`/api/agents/${encodeURIComponent(key)}/live`, { enabled }, 'PUT'),
   setPublicLink: (key: string, body: { enabled?: boolean; regenerate?: boolean }) =>
     req<PublicLink>(`/api/agents/${encodeURIComponent(key)}/public-link`, body, 'PUT'),
   integration: (key: string) => req<IntegrationInfo>(`/api/agents/${encodeURIComponent(key)}/integration`),

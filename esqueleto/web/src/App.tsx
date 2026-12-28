@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, Bot, Calculator, ChevronDown, LogOut, Menu, Plug, Settings, Users as UsersIcon, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, BarChart3, Bot, Calculator, ChevronDown, LogOut, Menu, Plug, Settings, Users as UsersIcon, type LucideIcon } from 'lucide-react';
 import Simulator from './Simulator';
 import Login from './Login';
 import { api, setKitKey, type AgentSummary, type AuthUser } from './api';
@@ -9,37 +9,24 @@ import CostEstimator from './CostEstimator';
 import Reports from './Reports';
 import Users from './Users';
 import { UserContext } from './user';
-import { PageHead, confirmLeave } from './ui';
+import { Link, ROUTE_EVENT, goTo, navigate, pathTo, rememberAgent, useRoute, type AgentTab, type Tab } from './route';
+import { PageHead } from './ui';
 import { AgentAvatar } from './agentLook';
 import { Logo } from './Logo';
 import { InstallButton, OfflineNote } from './install';
 import { WaLogo } from './waIcons';
 
-type Tab = 'agents' | 'sim' | 'agent' | 'integrations' | 'costs' | 'report' | 'users';
-
-const HASH: Record<Tab, string> = { agents: 'agentes', sim: 'simulador', agent: 'agente', integrations: 'integracoes', costs: 'custos', report: 'relatorio', users: 'usuarios' };
-/** "#relatorio/custos" → aba relatorio (o resto é da própria tela). */
-const fromHash = (): Tab => {
-  const h = location.hash.slice(1).split('/')[0];
-  return (Object.entries(HASH).find(([, v]) => v === h)?.[0] as Tab | undefined) ?? 'agents';
-};
-
-/** Telas do agente aberto (mudam conforme o agente escolhido no menu). */
+/** Telas do agente aberto: só aparecem no menu depois de abrir um agente. */
 type NavIcon = LucideIcon | typeof WaLogo;
-const AGENT_NAV: { id: Tab; label: string; icon: NavIcon }[] = [
-  { id: 'sim', label: 'Simulador', icon: WaLogo },
+const AGENT_NAV: { id: AgentTab; label: string; icon: NavIcon }[] = [
   { id: 'agent', label: 'Configuração', icon: Settings },
+  { id: 'sim', label: 'Simulador', icon: WaLogo },
   { id: 'integrations', label: 'Integrações', icon: Plug },
   { id: 'report', label: 'Relatório', icon: BarChart3 },
   { id: 'costs', label: 'Estimativa de custo', icon: Calculator },
 ];
-/** Abas só do admin: custos/relatório de gastos e usuários. */
+/** Telas só do admin: custos/relatório de gastos e usuários. */
 const ADMIN_TABS: Tab[] = ['costs', 'report', 'users'];
-
-// agente aberto no painel: lembrado por navegador (conveniência; sem ele cai no primeiro da lista)
-const STORE = 'hub-ia:agent';
-const readStored = () => { try { return localStorage.getItem(STORE) ?? ''; } catch { return ''; } };
-const writeStored = (k: string) => { try { localStorage.setItem(STORE, k); } catch { /* sem storage */ } };
 
 export default function App() {
   const [user, setUser] = useState<AuthUser | null | undefined>(undefined); // undefined = verificando
@@ -51,10 +38,10 @@ export default function App() {
   }, []);
 
   if (user === undefined) return <div className="login-page" />;
-  if (!user) return <Login onLogin={(u) => { location.hash = HASH.agents; setUser(u); }} />;
+  if (!user) return <Login onLogin={setUser} />;
   return (
     <UserContext.Provider value={user}>
-      <Panel user={user} onLogout={() => { api.logout().finally(() => setUser(null)); }} />
+      <Panel user={user} onLogout={() => { api.logout().finally(() => { navigate(pathTo('agents')); setUser(null); }); }} />
     </UserContext.Provider>
   );
 }
@@ -62,29 +49,20 @@ export default function App() {
 function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
   const admin = user.role === 'admin';
   const allowed = (t: Tab) => admin || !ADMIN_TABS.includes(t);
-  const [tabRaw, setTab] = useState<Tab>(fromHash);
-  const tab: Tab = allowed(tabRaw) ? tabRaw : 'agents';
+  const route = useRoute();
+  const tab: Tab = allowed(route.tab) ? route.tab : 'agents';
+  const agentKey = tab === 'agents' || tab === 'users' ? '' : route.key;
+  if (agentKey) setKitKey(agentKey); // mídias "media/..." das telas abaixo são deste agente
   const [menuOpen, setMenuOpen] = useState(false);
-  const [agents, setAgents] = useState<AgentSummary[]>([]);
-  const [agentKey, setAgentKeyState] = useState('');
+  const [agents, setAgents] = useState<AgentSummary[] | null>(null);
 
-  const selectAgent = (key: string) => {
-    setKitKey(key);
-    writeStored(key);
-    setAgentKeyState(key);
-  };
+  const refreshAgents = () => api.listAgents().then((r) => setAgents(r.agents)).catch(() => {});
 
-  const refreshAgents = () =>
-    api.listAgents().then(({ agents: list }) => {
-      setAgents(list);
-      const keep = [agentKey, readStored()].find((k) => k && list.some((a) => a.key === k));
-      selectAgent(keep ?? list[0]?.key ?? '');
-    }).catch(() => {});
-
+  // qualquer navegação fecha a gaveta do celular (também quando o destino é a tela atual)
   useEffect(() => {
-    const onHash = () => { setTab(fromHash()); setMenuOpen(false); };
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    const close = () => setMenuOpen(false);
+    window.addEventListener(ROUTE_EVENT, close);
+    return () => window.removeEventListener(ROUTE_EVENT, close);
   }, []);
 
   useEffect(() => {
@@ -100,57 +78,47 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
   useEffect(() => { if (tab === 'sim') setSimAgent(agentKey); }, [tab, agentKey]);
 
   // tela nova começa do topo, como num aplicativo
-  useEffect(() => { window.scrollTo(0, 0); }, [tab]);
+  useEffect(() => { window.scrollTo(0, 0); }, [tab, agentKey]);
 
-  // lista de agentes (nomes, link) muda quando se cria/exclui/salva: recarrega ao trocar de aba
-  useEffect(() => { refreshAgents(); }, [tab]);
+  // lista de agentes (nomes, link) muda quando se cria/exclui/salva: recarrega ao trocar de tela
+  useEffect(() => { refreshAgents(); }, [tab, agentKey]);
 
-  const current = agents.find((a) => a.key === agentKey);
-  const onAgent = current && tab !== 'agents' && tab !== 'users';
+  const current = agents?.find((a) => a.key === agentKey);
+  const missing = !!agentKey && !!agents && !current;
+  useEffect(() => { if (current) rememberAgent(current.key); }, [current?.key]);
+  const screen = tab === 'agents' ? 'Agentes' : tab === 'users' ? 'Usuários' : AGENT_NAV.find((n) => n.id === tab)!.label;
+  useEffect(() => { document.title = [screen, current?.name, 'Hub IA'].filter(Boolean).join(' · '); }, [screen, current?.name]);
 
-  const open = (key: string, t: Tab) => {
-    selectAgent(key);
-    location.hash = HASH[t];
-  };
-
-  const go = async (e: React.MouseEvent, t: Tab) => {
-    setMenuOpen(false);
-    if (t === tab || e.metaKey || e.ctrlKey || e.shiftKey) return;
-    e.preventDefault();
-    if (await confirmLeave()) location.hash = HASH[t];
-  };
   const link = (id: Tab, label: string, Icon: NavIcon) => (
-    <a key={id} href={`#${HASH[id]}`} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} title={label} onClick={(e) => go(e, id)}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></a>
+    <Link key={id} to={pathTo(id, agentKey)} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} title={label}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></Link>
   );
-  // barra de baixo no celular: as 4 telas mais usadas; o resto fica em "Mais"
-  const bottom: [Tab, string, NavIcon][] = [
-    ['agents', 'Agentes', Bot],
-    ...(current ? [['sim', 'Simulador', WaLogo], ['agent', 'Configurar', Settings], admin ? ['report', 'Relatório', BarChart3] : ['integrations', 'Integrações', Plug]] as [Tab, string, NavIcon][] : []),
-  ];
-  const switchAgent = async (key: string) => {
-    if (await confirmLeave()) { selectAgent(key); setMenuOpen(false); }
-  };
+  // barra de baixo no celular: na lista, as telas gerais; dentro do agente, as mais usadas dele (o resto em "Mais")
+  const bottom: [Tab, string, NavIcon][] = agentKey
+    ? [['agents', 'Agentes', ArrowLeft], ['sim', 'Simulador', WaLogo], ['agent', 'Configurar', Settings], admin ? ['report', 'Relatório', BarChart3] : ['integrations', 'Integrações', Plug]]
+    : [['agents', 'Agentes', Bot], ...(admin ? [['users', 'Usuários', UsersIcon] as [Tab, string, NavIcon]] : [])];
 
   return (
     <div className={`shell${menuOpen ? ' menu-open' : ''}`}>
       <aside className="sidebar">
         <nav className="sidenav" aria-label="Menu principal">
-          {current && (
+          {agentKey ? (
+            <>
+              <div className="sidenav-group">
+                <Link to={pathTo('agents')} className="sidenav-back" title="Todos os agentes"><ArrowLeft size={18} strokeWidth={1.8} /><span>Todos os agentes</span></Link>
+              </div>
+              {!missing && (
+                <div className="sidenav-group">
+                  <span className="sidenav-agent">{current?.name}</span>
+                  {AGENT_NAV.filter(({ id }) => allowed(id)).map(({ id, label, icon }) => link(id, label, icon))}
+                </div>
+              )}
+            </>
+          ) : (
             <div className="sidenav-group">
-              <label className="agent-switch">
-                <span className="sidenav-title">Agente aberto</span>
-                <select value={agentKey} onChange={(e) => switchAgent(e.target.value)}>
-                  {agents.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}
-                </select>
-              </label>
+              {link('agents', 'Agentes', Bot)}
+              {admin && link('users', 'Usuários', UsersIcon)}
             </div>
           )}
-          <div className="sidenav-group">
-            <span className="sidenav-title">Geral</span>
-            {link('agents', 'Agentes', Bot)}
-            {current && AGENT_NAV.filter(({ id }) => allowed(id)).map(({ id, label, icon }) => link(id, label, icon))}
-            {admin && link('users', 'Usuários', UsersIcon)}
-          </div>
         </nav>
         <InstallButton />
         <div className="sidebar-user">
@@ -165,18 +133,18 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
       {menuOpen && <button type="button" className="backdrop" aria-label="Fechar menu" onClick={() => setMenuOpen(false)} />}
 
       <div className="content">
-        <header className={`topbar${onAgent ? '' : ' bare'}`}>
-          {!onAgent && <span className="logo"><Logo /></span>}
-          {onAgent && (
+        <header className={`topbar${current ? '' : ' bare'}`}>
+          {!current && <span className="logo"><Logo /></span>}
+          {current && (
             <div className="topbar-agent">
               <AgentAvatar name={current.name} size={36} />
               <strong>{current.name}</strong>
-              {agents.length > 1 && (
+              {agents!.length > 1 && (
                 <>
                   <ChevronDown size={16} />
                   {/* seletor nativo por cima do nome: abre a lista do próprio aparelho */}
-                  <select aria-label="Trocar de agente" value={agentKey} onChange={(e) => switchAgent(e.target.value)}>
-                    {agents.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}
+                  <select aria-label="Trocar de agente" value={agentKey} onChange={(e) => void goTo(pathTo(tab, e.target.value))}>
+                    {agents!.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}
                   </select>
                 </>
               )}
@@ -186,16 +154,17 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
         </header>
         <OfflineNote />
         <main className="main">
-          {tab === 'agents' && <Agents onOpen={open} onChanged={refreshAgents} />}
+          {tab === 'agents' && <Agents onChanged={refreshAgents} />}
           {tab === 'users' && admin && <Users />}
-          {agentKey && (
+          {missing && <PageHead title="Agente não encontrado" sub="Ele foi excluído ou você não tem acesso."><Link className="btn primary" to={pathTo('agents')}>Ver todos os agentes</Link></PageHead>}
+          {/* simulador fica montado para não perder a conversa ao trocar de tela (key: um por agente) */}
+          {simAgent && (!agentKey || agentKey === simAgent) && !missing && <div className="sim-page" hidden={tab !== 'sim'}><PageHead title="Simulador" sub="Converse com o agente como se fosse o cliente. Nada é enviado ao WhatsApp." /><Simulator key={simAgent} agentKey={simAgent} /></div>}
+          {current && (
             <>
-              {/* simulador fica montado para não perder a conversa ao trocar de aba (key: um por agente) */}
-              {(tab === 'sim' || simAgent === agentKey) && <div className="sim-page" hidden={tab !== 'sim'}><PageHead title="Simulador" sub="Converse com o agente como se fosse o cliente. Nada é enviado ao WhatsApp." /><Simulator key={agentKey} agentKey={agentKey} /></div>}
-              {tab === 'agent' && <><PageHead title="Configuração" sub="O que o agente fala, pergunta e faz em cada etapa do atendimento." /><AgentEditor key={agentKey} agentKey={agentKey} onSaved={refreshAgents} /></>}
-              {tab === 'integrations' && <><PageHead title="Integrações" sub="WhatsApp, CRM e provedores de IA que este agente usa." /><AgentEditor key={`${agentKey}:int`} agentKey={agentKey} view="integrations" onSaved={refreshAgents} /></>}
+              {tab === 'agent' && <><PageHead title="Configuração" sub="O que o agente fala, pergunta e faz em cada etapa do atendimento." /><AgentEditor key={agentKey} agentKey={agentKey} sub={route.sub} onSaved={refreshAgents} /></>}
+              {tab === 'integrations' && <><PageHead title="Integrações" sub="WhatsApp, CRM e provedores de IA que este agente usa." /><AgentEditor key={`${agentKey}:int`} agentKey={agentKey} sub={route.sub} view="integrations" onSaved={refreshAgents} /></>}
               {tab === 'costs' && admin && <><PageHead title="Estimativa de custo" sub="Quanto a IA deve custar conforme o volume de conversas." /><CostEstimator key={agentKey} agentKey={agentKey} /></>}
-              {tab === 'report' && admin && <Reports key={agentKey} agentKey={agentKey} />}
+              {tab === 'report' && admin && <Reports key={agentKey} agentKey={agentKey} sub={route.sub} />}
             </>
           )}
         </main>
@@ -203,7 +172,7 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
 
       <nav className="tabbar" aria-label="Navegação rápida">
         {bottom.map(([id, label, Icon]) => (
-          <a key={id} href={`#${HASH[id]}`} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={(e) => go(e, id)}><Icon size={22} strokeWidth={1.8} /><span>{label}</span></a>
+          <Link key={id} to={pathTo(id, agentKey)} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined}><Icon size={22} strokeWidth={1.8} /><span>{label}</span></Link>
         ))}
         <button type="button" className={bottom.some(([id]) => id === tab) ? '' : 'active'} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}><Menu size={22} strokeWidth={1.8} /><span>Mais</span></button>
       </nav>

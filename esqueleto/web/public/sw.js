@@ -32,6 +32,6 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   if (url.pathname.startsWith('/assets/')) e.respondWith(asset(e.request));
-  else if (e.request.mode === 'navigate' && url.pathname === '/') e.respondWith(fetch(e.request).catch(() => caches.match('/offline.html')));
+  else if (e.request.mode === 'navigate' && /^\/($|agentes|usuarios)/.test(url.pathname)) e.respondWith(fetch(e.request).catch(() => caches.match('/offline.html')));
   else if (KEEP.includes(url.pathname)) e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
 });

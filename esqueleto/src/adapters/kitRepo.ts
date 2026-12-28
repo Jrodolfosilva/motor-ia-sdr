@@ -57,6 +57,12 @@ export async function saveKit(key: string, data: Record<string, any>): Promise<v
   if (!r.matchedCount) throw new NotFound(`Agente "${key}" não encontrado`);
 }
 
+/** Liga/desliga só o atendimento real, sem regravar o resto do agente. */
+export async function setIntegrationEnabled(key: string, enabled: boolean): Promise<void> {
+  const r = await KitModel.updateOne({ _id: key }, { $set: { 'data.agent.integration.enabled': enabled } });
+  if (!r.matchedCount) throw new NotFound(`Agente "${key}" não encontrado`);
+}
+
 export class NotFound extends Error {}
 
 // ---------- Lista / criação / exclusão ----------

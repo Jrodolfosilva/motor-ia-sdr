@@ -23,7 +23,7 @@ import { connectAll, disconnectAll, redis } from './db/connection';
 import mongoose from 'mongoose';
 import { aiHealth } from './providers/health';
 import {
-  createKit, deleteKit, getKit, getPublicLink, KIT_SECTIONS, kitKeyByToken, listKits, NotFound, saveKit, seedKitIfEmpty, setPublicLink,
+  createKit, deleteKit, getKit, getPublicLink, KIT_SECTIONS, kitKeyByToken, listKits, NotFound, saveKit, seedKitIfEmpty, setIntegrationEnabled, setPublicLink,
 } from './adapters/kitRepo';
 import { sessionRepo } from './adapters/sessionRepo';
 import { backfillLiveLogs, backfillLiveStats } from './adapters/liveLog';
@@ -34,7 +34,8 @@ import { usersRouter } from './auth/users';
 import { openingTemplate, openWithTemplate } from './engine/templates';
 import { agentActivity } from './adapters/agentActivity';
 import { createRuntime } from './integrations/runtime';
-import { deleteSecrets } from './integrations/secrets';
+import { missingToEnable } from './integrations/ready';
+import { deleteSecrets, getSecrets } from './integrations/secrets';
 import { integrationOf } from './integrations/types';
 
 function kitToAgent(raw: Record<string, any>, apiKey: string): Agent {
@@ -112,7 +113,11 @@ const isAdmin = (req: express.Request) => !!userOf(req);
 const seesCost = (req: express.Request) => isAdminUser(userOf(req));
 // App React compilado (web/dist) quando existe (Docker); senão o chat simples de public/.
 const WEB_DIST = join(__dirname, '../web/dist');
-if (existsSync(WEB_DIST)) app.use(express.static(WEB_DIST));
+if (existsSync(WEB_DIST)) {
+  app.use(express.static(WEB_DIST));
+  // cada tela do painel tem a sua URL; todas abrem o mesmo app (web/src/route.tsx)
+  app.get(['/agentes{/*rest}', '/usuarios'], (_req, res) => res.sendFile(join(WEB_DIST, 'index.html')));
+}
 app.use(express.static(join(__dirname, '../public')));
 
 // ---------- Link público por agente ----------
@@ -275,14 +280,34 @@ app.put('/api/agents/:key', wrap(async (req, res) => {
   const wasEnabled = !!(await agentFor(key).catch(() => null))?.raw.agent?.integration?.enabled;
   await saveKit(key, kit);
   forget(key);
-  // IA desligada agora: cards de ATENDIMENTO IA vão para a equipe e a equipe é avisada (em segundo plano)
-  if (wasEnabled && !kit.agent.integration?.enabled) {
-    const by = userOf(req)?.name ?? null;
-    runtime.onIntegrationDisabled(key, by)
-      .then((r) => console.log(`[integração ${key}] desligada: ${r}`))
-      .catch((e) => console.error(`[integração ${key}] desligar`, e));
-  }
+  if (wasEnabled && !kit.agent.integration?.enabled) afterDisabled(key, req);
   res.json(await agentPayload(key, userOf(req)));
+}));
+
+/** IA desligada agora: cards de ATENDIMENTO IA vão para a equipe e a equipe é avisada (em segundo plano). */
+function afterDisabled(key: string, req: express.Request): void {
+  runtime.onIntegrationDisabled(key, userOf(req)?.name ?? null)
+    .then((r) => console.log(`[integração ${key}] desligada: ${r}`))
+    .catch((e) => console.error(`[integração ${key}] desligar`, e));
+}
+
+/** Liga/desliga o atendimento de clientes reais ({ enabled }). Só liga com a integração completa. */
+app.put('/api/agents/:key/live', wrap(async (req, res) => {
+  const key = String(req.params.key);
+  const enabled = req.body?.enabled;
+  if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'Esperado { enabled: boolean }' });
+  const raw = await getKit(key); // direto do banco: decide pelo que está salvo agora
+  const was = !!raw.agent?.integration?.enabled;
+  if (enabled && !was) {
+    const missing = missingToEnable(raw, await getSecrets(key));
+    if (missing.length) return res.status(400).json({ error: `Falta configurar: ${missing.join(', ')}.` });
+  }
+  if (enabled !== was) {
+    await setIntegrationEnabled(key, enabled);
+    forget(key);
+    if (!enabled) afterDisabled(key, req);
+  }
+  res.json({ live: enabled ? integrationOf((await agentFor(key)).raw)?.channel === 'sendgreen' ? 'sendgreen' : 'bitrix' : null });
 }));
 
 app.delete('/api/agents/:key', wrap(async (req, res) => {

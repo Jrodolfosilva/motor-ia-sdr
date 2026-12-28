@@ -5,6 +5,7 @@ import { Check, Copy, MoreHorizontal, Plus, Search } from 'lucide-react';
 import { api, publicLinkUrl, type AgentActivity, type AgentSummary, type KitSection, type PublicLink } from './api';
 import { useIsAdmin } from './user';
 import { AgentAvatar, categoryLabel } from './agentLook';
+import { Link, goTo, pathTo } from './route';
 import { PageHead, confirmDialog } from './ui';
 
 const CHANNEL = { sendgreen: 'pelo Sendgreen', bitrix: 'pelo Bitrix' } as const;
@@ -37,6 +38,39 @@ function Week({ days }: { days: AgentActivity['days'] }) {
   );
 }
 
+/** Liga/desliga o atendimento de clientes reais. Sempre confirma: vale na hora, no WhatsApp da empresa. */
+function LiveSwitch({ agent, onChange }: { agent: AgentSummary; onChange: (live: AgentSummary['live']) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const on = !!agent.live;
+  const toggle = async () => {
+    setError(null);
+    const ok = await confirmDialog(on
+      ? {
+        title: `Desligar ${agent.name}?`,
+        body: agent.live === 'bitrix'
+          ? 'A IA para de responder agora. Os cards em ATENDIMENTO IA vão para EM ATENDIMENTO, e a equipe assume as conversas.'
+          : 'A IA para de responder agora. As conversas em andamento ficam com a equipe.',
+        action: 'Desligar atendimento', danger: true,
+      }
+      : { title: `Ligar ${agent.name}?`, body: 'A IA começa a responder clientes reais no WhatsApp agora.', action: 'Ligar atendimento' });
+    if (!ok) return;
+    setBusy(true);
+    try { onChange((await api.setLive(agent.key, !on)).live); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <label className="switch">
+        <input type="checkbox" role="switch" checked={on} disabled={busy} aria-label={`Atendimento de ${agent.name} no WhatsApp`} onChange={toggle} />
+        <span className="switch-track"><span /></span>
+        <span className={`state ${on ? 'on' : 'off'}`}>{on ? 'Atendendo' : 'Desligado'}</span>
+      </label>
+      <small>{agent.live ? CHANNEL[agent.live] : 'só teste'}</small>
+      {error && <small className="r-fail" role="alert">{error} <Link to={pathTo('integrations', agent.key)}>Abrir Integrações</Link></small>}
+    </>
+  );
+}
+
 function TestLink({ agent, onChange, onError }: { agent: AgentSummary; onChange: (l: PublicLink) => void; onError: (m: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -65,10 +99,8 @@ function TestLink({ agent, onChange, onError }: { agent: AgentSummary; onChange:
   );
 }
 
-export default function Agents({ onOpen, onChanged }: {
-  /** Abre o agente na aba indicada (e torna ele o agente atual do painel). */
-  onOpen: (key: string, tab: 'agent' | 'sim') => void;
-  /** Lista mudou (agente excluído): o menu recarrega. */
+export default function Agents({ onChanged }: {
+  /** Lista mudou (agente excluído, ligado ou desligado): o menu recarrega. */
   onChanged: () => void;
 }) {
   const [agents, setAgents] = useState<AgentSummary[] | null>(null);
@@ -122,7 +154,7 @@ export default function Agents({ onOpen, onChanged }: {
           agents={agents}
           sections={sections}
           onCancel={() => setCreating(false)}
-          onCreated={(key) => { setCreating(false); load(); onOpen(key, 'agent'); }}
+          onCreated={(key) => { setCreating(false); onChanged(); void goTo(pathTo('agent', key)); }}
         />
       )}
 
@@ -144,7 +176,7 @@ export default function Agents({ onOpen, onChanged }: {
       {sorted.length === 0 ? <p className="empty">Nenhum agente com esse filtro.</p> : <table className="roster">
         <thead>
           <tr>
-            <th>Agente</th><th>WhatsApp</th>
+            <th>Agente</th><th>Atendimento</th>
             {admin && <><th>Conversas novas</th><th>Última mensagem</th></>}
             <th>Link de teste</th><th><span className="sr-only">Ações</span></th>
           </tr>
@@ -159,14 +191,13 @@ export default function Agents({ onOpen, onChanged }: {
                   <span className="r-id">
                     <AgentAvatar name={a.name} />
                     <span>
-                      <button type="button" onClick={() => onOpen(a.key, 'agent')} title={a.key}>{a.name}</button>
+                      <Link to={pathTo('agent', a.key)} title={a.key}>{a.name}</Link>
                       <small>{[categoryLabel(a.category), a.template && 'modelo'].filter(Boolean).join(', ')}</small>
                     </span>
                   </span>
                 </td>
-                <td data-label="WhatsApp">
-                  <span className={`state ${a.live ? 'on' : 'off'}`}>{a.live ? 'Atendendo' : 'Desligado'}</span>
-                  <small>{a.live ? CHANNEL[a.live] : 'só teste'}</small>
+                <td data-label="Atendimento" className="r-live">
+                  <LiveSwitch agent={a} onChange={(l) => { setAgents((list) => list && list.map((x) => (x.key === a.key ? { ...x, live: l } : x))); onChanged(); }} />
                   {!!act?.failuresToday && <small className="r-fail">{act.failuresToday} {act.failuresToday === 1 ? 'falha' : 'falhas'} da IA hoje</small>}
                 </td>
                 {admin && (
@@ -181,8 +212,8 @@ export default function Agents({ onOpen, onChanged }: {
                   <TestLink agent={a} onError={setError} onChange={(l) => setAgents((list) => list && list.map((x) => (x.key === a.key ? { ...x, publicLink: l } : x)))} />
                 </td>
                 <td className="r-actions">
-                  <button className="btn small" onClick={() => onOpen(a.key, 'sim')}>Simular</button>
-                  <button className="btn small" onClick={() => onOpen(a.key, 'agent')}>Configurar</button>
+                  <Link className="btn small" to={pathTo('sim', a.key)}>Simular</Link>
+                  <Link className="btn small" to={pathTo('agent', a.key)}>Configurar</Link>
                   {admin && (
                     <details className="more" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
                       <summary aria-label={`Mais ações de ${a.name}`}><MoreHorizontal size={16} /></summary>

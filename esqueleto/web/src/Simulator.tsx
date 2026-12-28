@@ -1,3 +1,4 @@
+import { ROUTE_EVENT, parsePath } from './route';
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle, CheckCircle2, Circle, FileCheck2, FileClock, FileText, Plus, RotateCcw, Users, Zap,
@@ -134,10 +135,10 @@ export default function Simulator({ agentKey }: { agentKey: string }) {
     run(() => api.create({ agent: agentKey }, phone, {}));
     loadAgent();
     // recarrega nome/roteiro quando o agente for salvo na outra aba
-    const onHash = () => { if (location.hash !== '#agente') loadAgent(); };
+    const onRoute = () => { if (parsePath(location.pathname).tab === 'sim') loadAgent(); };
     // (o simulador é recriado quando o agente aberto muda: key={agentKey} no App)
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    window.addEventListener(ROUTE_EVENT, onRoute);
+    return () => window.removeEventListener(ROUTE_EVENT, onRoute);
   }, []);
 
   const optimistic = (m: Session['messages'][number]) =>

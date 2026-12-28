@@ -9,6 +9,7 @@ import type { AiUse, IntegrationPart } from './IntegrationCard';
 import { AiHealthCard } from './LiveReport';
 import { useIsAdmin } from './user';
 import { unsaved } from './ui';
+import { Link, goTo, pathTo } from './route';
 import {
   api, type AgentConfig, type PublicLink, type Reception, type ReceptionMessage, type ClassificationLabel, type DocumentFileType, type FollowUpStep, type KitFile, type Product, type ProductCatalog, type TestLeadKind, type RequiredDocument, type Rule, type RuleOperator, type WhatsAppTemplate,
 } from './api';
@@ -340,7 +341,7 @@ function RuleRow({ rule, fields, onChange, onRemove }: {
 
 // ---------- tela ----------
 
-/** Abas da tela Integrações; a aberta fica no endereço (#integracoes/bitrix). */
+/** Abas da tela Integrações; a aberta fica no endereço (…/integracoes/bitrix). */
 const PARTS: { id: IntegrationPart; label: string }[] = [
   { id: 'geral', label: 'Visão geral' },
   { id: 'falefacil', label: 'Fale Fácil' },
@@ -349,25 +350,19 @@ const PARTS: { id: IntegrationPart; label: string }[] = [
   { id: 'ia', label: 'Provedores de IA' },
   { id: 'conversas', label: 'Conversas do dia' },
 ];
-const partHash = (p: IntegrationPart) => (p === 'geral' ? '#integracoes' : `#integracoes/${p}`);
-const partFromHash = (): IntegrationPart => PARTS.find((p) => partHash(p.id) === location.hash)?.id ?? 'geral';
 
-/** Edita o agente. `view`: a tela Configuração ou a tela Integrações (mesmo salvar, partes diferentes do agente). */
-export default function AgentEditor({ agentKey, onSaved, view = 'config' }: { agentKey: string; onSaved?: () => void; view?: 'config' | 'integrations' }) {
+/** Edita o agente. `view`: a tela Configuração ou a tela Integrações (mesmo salvar, partes diferentes do agente). `sub`: seção ou aba que está no endereço. */
+export default function AgentEditor({ agentKey, sub, onSaved, view = 'config' }: { agentKey: string; sub: string; onSaved?: () => void; view?: 'config' | 'integrations' }) {
   const integrations = view === 'integrations';
   const admin = useIsAdmin();
   const [loaded, setLoaded] = useState<AgentConfig | null>(null);
   const [link, setLink] = useState<PublicLink>({ enabled: false, token: null });
   const [kit, setKit] = useState<KitFile | null>(null);
   const [prompt, setPrompt] = useState('');
-  const [section, setSection] = useState<Section>(integrations ? 'integracao' : 'geral');
-  const [partRaw, setPart] = useState<IntegrationPart>(partFromHash);
-  const part = partRaw === 'ia' && !admin ? 'geral' : partRaw;
-  useEffect(() => {
-    const onHash = () => setPart(partFromHash());
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
-  }, []);
+  const section: Section = integrations ? 'integracao' : SECTIONS.find((s) => s.id === sub)?.id ?? 'geral';
+  const part: IntegrationPart = PARTS.find((p) => p.id === sub && (p.id !== 'ia' || admin))?.id ?? 'geral';
+  const sectionPath = (id: Section) => pathTo('agent', agentKey, id === 'geral' ? '' : id);
+  const partPath = (id: IntegrationPart) => pathTo('integrations', agentKey, id === 'geral' ? '' : id);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [jsonDraft, setJsonDraft] = useState('');
@@ -389,7 +384,7 @@ export default function AgentEditor({ agentKey, onSaved, view = 'config' }: { ag
       setJsonDraft(JSON.stringify(kit, null, 2));
       setJsonError(null);
     }
-  }, [section]);
+  }, [section, !!kit]);
 
   const dirty = useMemo(
     () => !!loaded && !!kit && (JSON.stringify(loaded.kit) !== JSON.stringify(kit) || loaded.system_prompt !== prompt),
@@ -465,19 +460,19 @@ export default function AgentEditor({ agentKey, onSaved, view = 'config' }: { ag
       {integrations && (
         <nav className="tabs" aria-label="Integrações">
           {PARTS.filter((p) => p.id !== 'ia' || admin).map((p) => (
-            <a key={p.id} href={partHash(p.id)} className={part === p.id ? 'on' : ''} aria-current={part === p.id ? 'page' : undefined}
-              ref={part === p.id ? (el) => el?.scrollIntoView({ inline: 'nearest', block: 'nearest' }) : undefined}>{p.label}</a>
+            <Link key={p.id} to={partPath(p.id)} className={part === p.id ? 'on' : ''} aria-current={part === p.id ? 'page' : undefined}
+              ref={part === p.id ? (el) => el?.scrollIntoView({ inline: 'nearest', block: 'nearest' }) : undefined}>{p.label}</Link>
           ))}
         </nav>
       )}
       {!integrations && <aside className="editor-nav">
-        <select className="section-pick" aria-label="Seção da configuração" value={section} onChange={(e) => { setSection(e.target.value as Section); window.scrollTo(0, 0); }}>
+        <select className="section-pick" aria-label="Seção da configuração" value={section} onChange={(e) => { void goTo(sectionPath(e.target.value as Section)); window.scrollTo(0, 0); }}>
           {SECTION_GROUPS.map((g) => <optgroup key={g.name} label={g.name}>{g.items.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>)}
         </select>
         {SECTIONS.map((s) => (
           <div key={s.id} className="nav-entry">
             {s.group && <div className="nav-group">{s.group}</div>}
-            <button className={section === s.id ? 'on' : ''} aria-current={section === s.id ? 'true' : undefined} onClick={() => setSection(s.id)}>{s.label}</button>
+            <Link to={sectionPath(s.id)} className={section === s.id ? 'on' : ''} aria-current={section === s.id ? 'page' : undefined}>{s.label}</Link>
           </div>
         ))}
         {admin && missingAiKeys(a, loaded.aiKeys).map((k) => <div key={k} className="warn">{k} não definida no servidor. As funções da IA que usam esse provedor não vão responder.</div>)}
@@ -644,7 +639,7 @@ export default function AgentEditor({ agentKey, onSaved, view = 'config' }: { ag
           {section === 'integracao' && part !== 'ia' && (
             <IntegrationEditor
               part={part}
-              onPart={(p) => { location.hash = partHash(p); }}
+              onPart={(p) => void goTo(partPath(p))}
               dirty={dirty}
               ai={ai}
               agentKey={agentKey}
