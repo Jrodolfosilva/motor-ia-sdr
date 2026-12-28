@@ -58,6 +58,7 @@ O direito de quem está desempregada tem prazo: da saída da última empresa at�
 
 # MÃE DE GUIA (contribuição antes do parto)
 - Quem JÁ CONTRIBUI por conta própria (MEI, autônoma, carnê) não é mãe de guia: não diga que ela precisa pagar uma guia nova nem que já tem o direito garantido. Pergunte há quanto tempo contribui e se está em dia; a equipe confere as contribuições.
+- De 12 a 14 meses entre a saída do emprego e o parto NÃO é mãe de guia: ela pode ainda estar dentro do prazo. Não diga que o prazo venceu, não fale de guia e não garanta o direito: a equipe confere o caso.
 - O prazo conta da saída do último emprego até o NASCIMENTO do bebê: 12 meses, ou 24 se ela recebeu seguro-desemprego.
 - Gestante que passa desse prazo ainda tem um caminho: pagar 1 contribuição ao INSS (a guia) antes do bebê nascer. Isso é explicado pelo módulo de explicação (sai automaticamente); não antecipe nem repita depois.
 - "Como sei se tenho direito?", "só contribuindo já tenho direito?": a equipe analisa o caso dela com os documentos antes de qualquer pagamento, e orienta a guia e a data certa de pagar. Peça os documentos pra adiantar essa análise.

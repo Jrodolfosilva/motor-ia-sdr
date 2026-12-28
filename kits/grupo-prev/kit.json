@@ -222,6 +222,35 @@
           ]
         },
         {
+          "label": "Prazo de 12 a 14 meses (análise da equipe)",
+          "when": [
+            {
+              "field": "data_saida_ctps",
+              "operator": "months_to_field_gte",
+              "value": 12,
+              "to_field": "data_parto"
+            },
+            {
+              "field": "data_saida_ctps",
+              "operator": "months_to_field_lt",
+              "value": 15,
+              "to_field": "data_parto"
+            }
+          ],
+          "messages": [
+            {
+              "kind": "text",
+              "enabled": true,
+              "text": "Perfeito😊, deixa eu te explicar rapidinho: o valor do benefício depende das suas contribuições ao INSS. A gente cuida da análise e faz o pedido. Quando for aprovado, te mando o dia, a hora e o banco mais próximo pro saque."
+            },
+            {
+              "kind": "text",
+              "enabled": true,
+              "text": "O valor costuma ficar entre R$ 5.600 e R$ 15.900, conforme as suas contribuições. 🙏🏼 Pra fazer a análise completa, vou precisar de alguns documentos seus."
+            }
+          ]
+        },
+        {
           "label": "Mãe de guia (nunca registrada)",
           "when": [
             {
@@ -755,6 +784,26 @@
         ]
       },
       {
+        "key": "prazo_limite",
+        "label": "Análise da equipe (prazo de 12 a 14 meses)",
+        "description": "Da saída do emprego até o parto são 12 a 14 meses: pode ainda estar dentro do prazo do INSS (cerca de 1 ano e 2 meses). Não é mãe de guia; a equipe confere.",
+        "outcome": "qualify",
+        "rules": [
+          {
+            "field": "data_saida_ctps",
+            "operator": "months_to_field_gte",
+            "value": 12,
+            "to_field": "data_parto"
+          },
+          {
+            "field": "data_saida_ctps",
+            "operator": "months_to_field_lt",
+            "value": 15,
+            "to_field": "data_parto"
+          }
+        ]
+      },
+      {
         "key": "mae_de_guia",
         "label": "Mãe de guia",
         "outcome": "qualify",
@@ -1062,6 +1111,15 @@
             "ia_atendendo"
           ],
           "move_to": "em_atendimento"
+        },
+        "classificado:prazo_limite": {
+          "move_to": "em_atendimento",
+          "add_labels": [
+            "analise_equipe"
+          ],
+          "remove_labels": [
+            "ia_atendendo"
+          ]
         }
       }
     },
