@@ -122,7 +122,8 @@ a.btn, td a.btn { text-decoration: none; }
   padding: 20px 16px; background: rgba(255, 255, 255, .7); border-right: 1px solid var(--border); overflow-y: auto; scrollbar-width: thin;
 }
 .logo { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: 18px; font-weight: 600; letter-spacing: -.02em; text-decoration: none; }
-.logo-mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--brand); color: #fff; }
+.logo-mark { display: block; flex-shrink: 0; }
+.logo-mark img { display: block; width: 40px; height: 40px; background-size: contain; }
 .sidenav { display: flex; flex-direction: column; gap: 20px; }
 .sidenav-group { display: flex; flex-direction: column; gap: 2px; }
 .sidenav a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; border-radius: var(--radius-sm); color: #35424f; text-decoration: none; font-size: var(--t-sm); font-weight: 600; }
@@ -675,7 +676,8 @@ a.wa-file { color: inherit; text-decoration: none; }
 /* ---------- login ---------- */
 .login-page { min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; }
 .login-side { display: grid; grid-template-rows: auto 1fr; padding: 28px; }
-.login-side .logo { justify-self: start; padding-right: 16px; }
+.login-side .logo { justify-self: start; gap: 12px; padding: 0; border: 0; background: none; font-size: 24px; font-weight: 700; }
+.login-side .logo-mark img { width: 72px; height: 72px; }
 .login-card { width: 100%; max-width: 344px; margin: auto; display: flex; flex-direction: column; gap: 16px; }
 .login-card h1 { font-size: var(--t-h1); font-weight: 700; letter-spacing: -.03em; line-height: 1.1; }
 .login-card > p { margin: -8px 0 8px; color: var(--muted); }

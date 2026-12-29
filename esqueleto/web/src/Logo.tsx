@@ -1,6 +1,16 @@
-// Marca do painel (topo do celular e login).
-import { MessageCircle } from 'lucide-react';
+// Marca do painel (topo do celular e login): robô animado, parado para quem pede menos movimento no aparelho.
+import animated from './assets/logo.webp';
+import still from './assets/logo.png';
 
 export function Logo() {
-  return <><span className="logo-mark" aria-hidden="true"><MessageCircle size={17} strokeWidth={2.4} /></span><span className="logo-text">Hub IA</span></>;
+  return (
+    <>
+      <picture className="logo-mark">
+        <source srcSet={still} media="(prefers-reduced-motion: reduce)" />
+        {/* a imagem parada fica por baixo só até a animada carregar */}
+        <img src={animated} alt="" width={40} height={40} style={{ backgroundImage: `url(${still})` }} onLoad={(e) => { e.currentTarget.style.backgroundImage = 'none'; }} />
+      </picture>
+      <span className="logo-text">Hub IA</span>
+    </>
+  );
 }
