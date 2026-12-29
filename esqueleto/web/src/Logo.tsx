@@ -1,4 +1,4 @@
-// Marca do painel (topo do celular e login): robô animado, parado para quem pede menos movimento no aparelho.
+// Marca do painel (menu lateral, topo do celular e login): robô animado, parado para quem pede menos movimento no aparelho.
 import animated from './assets/logo.webp';
 import still from './assets/logo.png';
 

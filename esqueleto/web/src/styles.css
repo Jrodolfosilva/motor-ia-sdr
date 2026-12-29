@@ -124,6 +124,7 @@ a.btn, td a.btn { text-decoration: none; }
 .logo { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: 18px; font-weight: 600; letter-spacing: -.02em; text-decoration: none; }
 .logo-mark { display: block; flex-shrink: 0; }
 .logo-mark img { display: block; width: 40px; height: 40px; background-size: contain; }
+.sidebar .logo { padding: 0 8px; border: 0; background: none; }
 .sidenav { display: flex; flex-direction: column; gap: 20px; }
 .sidenav-group { display: flex; flex-direction: column; gap: 2px; }
 .sidenav a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; border-radius: var(--radius-sm); color: #35424f; text-decoration: none; font-size: var(--t-sm); font-weight: 600; }
@@ -830,7 +831,8 @@ a.wa-file { color: inherit; text-decoration: none; }
 @media (min-width: 901px) and (max-width: 1200px) {
   :root { --sidebar-w: 76px; }
   .sidebar { align-items: center; padding: 20px 12px; }
-  .logo { padding: 6px; }
+  .sidebar .logo { padding: 0; }
+  .sidebar .logo-text { display: none; }
   .sidebar .sidenav-agent, .sidebar .sidenav a span, .install span, .sidebar-user > span:nth-child(2) { display: none; }
   .sidenav a { justify-content: center; width: 48px; min-height: 48px; padding: 0; }
   .install { width: 48px; padding: 0; }
@@ -848,6 +850,7 @@ a.wa-file { color: inherit; text-decoration: none; }
   body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
   .topbar { padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
   .topbar .logo { padding: 0; border: 0; background: none; }
+  .sidebar .logo { display: none; }
   .topbar-agent { flex: 1; }
   .topbar-agent .state { margin-left: auto; }
   .main { padding: 8px max(16px, env(safe-area-inset-right)) calc(var(--tabbar-h) + var(--safe-b) + 24px) max(16px, env(safe-area-inset-left)); gap: 16px; }

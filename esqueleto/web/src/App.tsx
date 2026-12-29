@@ -101,6 +101,7 @@ function Panel({ user, onLogout }: { user: AuthUser; onLogout: () => void }) {
   return (
     <div className={`shell${menuOpen ? ' menu-open' : ''}`}>
       <aside className="sidebar">
+        <Link className="logo" to={pathTo('agents')} title="Todos os agentes"><Logo /></Link>
         <nav className="sidenav" aria-label="Menu principal">
           {agentKey ? (
             <>
