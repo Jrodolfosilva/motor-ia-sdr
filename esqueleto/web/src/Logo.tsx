@@ -10,7 +10,7 @@ export function Logo() {
         {/* a imagem parada fica por baixo só até a animada carregar */}
         <img src={animated} alt="" width={100} height={100} style={{ backgroundImage: `url(${still})` }} onLoad={(e) => { e.currentTarget.style.backgroundImage = 'none'; }} />
       </picture>
-      <span className="logo-text">Hub IA</span>
+      <span className="logo-text">HUB IA<small>WHATSAPP</small></span>
     </>
   );
 }

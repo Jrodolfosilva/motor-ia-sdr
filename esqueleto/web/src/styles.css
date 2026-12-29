@@ -123,6 +123,9 @@ a.btn, td a.btn { text-decoration: none; }
 }
 .logo { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: 18px; font-weight: 600; letter-spacing: -.02em; text-decoration: none; }
 .logo-mark { display: block; flex-shrink: 0; }
+/* letreiro igual ao do logo: as duas linhas com a mesma largura */
+.logo-text { display: flex; flex-direction: column; margin-left: -6px; color: #14504c; font-size: 27px; font-weight: 800; letter-spacing: -.01em; line-height: 1; white-space: nowrap; }
+.logo-text small { margin-top: 5px; color: #1c957d; font-size: 13px; font-weight: 700; letter-spacing: .16em; }
 .logo-mark img { display: block; width: 100px; height: 100px; background-size: contain; }
 .sidebar .logo { padding: 0; border: 0; background: none; font-size: 24px; font-weight: 700; }
 .sidenav { display: flex; flex-direction: column; gap: 20px; }
